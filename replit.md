@@ -1,6 +1,6 @@
-# [Project name]
+# ATHLO
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A premium SaaS fitness coaching platform mobile app with "Performance Premium" design — deep black, vibrant orange accents, built for elite coaches and athletes.
 
 ## Run & Operate
 
@@ -19,18 +19,46 @@ _Replace the heading above with the project's name, and this line with one sente
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
+- Mobile: Expo / React Native (Expo Router)
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- Mobile app: `artifacts/mobile/`
+- Auth screens: `artifacts/mobile/app/(auth)/`
+- Main tabs: `artifacts/mobile/app/(tabs)/`
+- Chat: `artifacts/mobile/app/chat/[id].tsx`
+- UI components: `artifacts/mobile/components/ui/`
+- Auth context: `artifacts/mobile/context/AuthContext.tsx`
+- Brand colors: `artifacts/mobile/constants/colors.ts`
+- API server: `artifacts/api-server/src/`
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Dark-mode-only ATHLO brand: #0B0B0F background, #FF6A00 orange accent, #1A1A22 cards
+- AsyncStorage for local persistence (no DB needed for mobile MVP)
+- Coach/Client role system via AuthContext — tip: use "coach@" in email to test Coach view
+- Bottom tab navigation with 6 tabs: Home, Schedule, Programs, Clients/Marketplace, Chat, Profile
+- Auth flow: Login → Signup → Onboarding (role selection) → Main app
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+**Coach View:**
+- Revenue KPI dashboard with monthly stats
+- Client progress tracking with progress bars
+- Weekly schedule with session management
+- CRM client list with search
+- Program builder with exercise library
+
+**Client View:**
+- Next workout with one-tap start
+- Training plan progress tracker
+- Personal records & health stats
+- Coach marketplace discovery
+- Personalized session schedule
+
+**Shared:**
+- Real-time-style chat with conversation threads
+- Profile & settings with notifications toggle
 
 ## User preferences
 
@@ -38,7 +66,9 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Expo web bundle compilation is slow on first load — the QR code for Expo Go works immediately
+- Scan QR code from Replit URL bar menu to test on a physical device via Expo Go
+- Use "coach@" in email at login to see Coach dashboard, any other email shows Client view
 
 ## Pointers
 
