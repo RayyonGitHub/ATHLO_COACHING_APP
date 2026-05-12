@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
+import type { Href } from "expo-router";
 import React, { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -39,8 +40,8 @@ export default function SignupScreen() {
     setLoading(true);
     setError("");
     try {
-      await signup(name, email, password);
-      router.replace("/(auth)/onboarding");
+      const nextRoute = await signup(name, email, password);
+      router.replace((nextRoute ?? "/(auth)/onboarding") as Href);
     } catch (error) {
       setError(getErrorMessage(error));
     } finally {

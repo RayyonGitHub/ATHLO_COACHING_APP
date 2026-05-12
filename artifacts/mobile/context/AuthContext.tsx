@@ -4,13 +4,14 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from "
 import {
   apiRequest,
   clearStoredTokens,
-  getStoredAccessToken,
-  refreshAccessToken,
   setStoredTokens,
 } from "@/lib/api";
+import { fetchAthleteProfile, fetchCoachProfile, fetchProspectProfile } from "@/lib/profile-api";
+import type { ProfileRole, UserProfile } from "@/lib/types";
 
 export type UserType = "coach" | "client";
-export type AuthRole = "coach" | "athlete" | "prospect" | "client" | string;
+export type AuthRole = ProfileRole | "client" | string;
+export type AuthHomeRoute = "/(tabs)/coach" | "/(tabs)/athlete" | "/(tabs)/prospect";
 
 export interface User {
   id: string;
@@ -29,10 +30,15 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   role: AuthRole | null;
+  profile: UserProfile | null;
+  profileLoading: boolean;
+  profileError: string | null;
+  homeRoute: AuthHomeRoute | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  signup: (name: string, email: string, password: string) => Promise<void>;
+  refreshProfile: () => Promise<UserProfile | null>;
+  login: (email: string, password: string) => Promise<AuthHomeRoute | null>;
+  signup: (name: string, email: string, password: string) => Promise<AuthHomeRoute | null>;
   setUserType: (type: UserType) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (updates: Partial<User>) => Promise<void>;
@@ -58,6 +64,7 @@ type AuthPayload = {
 };
 
 const USER_STORAGE_KEY = "athlo_user";
+const PROFILE_STORAGE_KEY = "athlo_profile";
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -70,6 +77,17 @@ function stringValue(value: unknown): string | undefined {
 
 function normalizeUserType(role: AuthRole | undefined): UserType {
   return role === "coach" ? "coach" : "client";
+}
+
+function isProfileRole(value: AuthRole | null | undefined): value is ProfileRole {
+  return value === "coach" || value === "athlete" || value === "prospect";
+}
+
+export function getHomeRouteForRole(role: AuthRole | null | undefined): AuthHomeRoute | null {
+  if (role === "coach") return "/(tabs)/coach";
+  if (role === "athlete") return "/(tabs)/athlete";
+  if (role === "prospect") return "/(tabs)/prospect";
+  return null;
 }
 
 function mapUser(data: unknown, fallbackEmail: string, fallbackName?: string): User {
@@ -113,9 +131,18 @@ async function persistSession(user: User, accessToken: string, refreshToken: str
   ]);
 }
 
+async function fetchProfileByRole(role: ProfileRole): Promise<UserProfile> {
+  if (role === "coach") return fetchCoachProfile();
+  if (role === "athlete") return fetchAthleteProfile();
+  return fetchProspectProfile();
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -123,28 +150,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const role = useMemo<AuthRole | null>(() => user?.role ?? user?.userType ?? null, [user]);
+  const homeRoute = useMemo(() => getHomeRouteForRole(role), [role]);
 
   async function loadSession() {
     try {
-      const [storedUser, storedToken] = await Promise.all([
-        AsyncStorage.getItem(USER_STORAGE_KEY),
-        getStoredAccessToken(),
-      ]);
-      const validToken = storedToken ?? (await refreshAccessToken());
-
-      if (storedUser && validToken) {
-        const parsedUser = JSON.parse(storedUser) as unknown;
-        if (isRecord(parsedUser)) {
-          setUser(mapUser(parsedUser, stringValue(parsedUser.email) ?? ""));
-          setToken(validToken);
-        }
-      }
+      await Promise.all([AsyncStorage.multiRemove([USER_STORAGE_KEY, PROFILE_STORAGE_KEY]), clearStoredTokens()]);
+      setUser(null);
+      setToken(null);
+      setProfile(null);
+      setProfileError(null);
     } finally {
       setIsLoading(false);
     }
   }
 
-  async function login(email: string, password: string) {
+  async function refreshProfile(): Promise<UserProfile | null> {
+    if (!isProfileRole(role)) return null;
+
+    setProfileLoading(true);
+    setProfileError(null);
+
+    try {
+      const loadedProfile = await fetchProfileByRole(role);
+      await AsyncStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(loadedProfile));
+      setProfile(loadedProfile);
+      return loadedProfile;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Impossible de charger le profil.";
+      setProfileError(message);
+      return null;
+    } finally {
+      setProfileLoading(false);
+    }
+  }
+
+  async function login(email: string, password: string): Promise<AuthHomeRoute | null> {
     const payload = await apiRequest<AuthPayload>("/api/auth/login/", {
       method: "POST",
       authenticated: false,
@@ -157,9 +197,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await persistSession(authenticatedUser, accessToken, refreshToken);
     setUser(authenticatedUser);
     setToken(accessToken);
+
+    if (isProfileRole(authenticatedUser.role)) {
+      setProfileLoading(true);
+      setProfileError(null);
+      try {
+        const loadedProfile = await fetchProfileByRole(authenticatedUser.role);
+        await AsyncStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(loadedProfile));
+        setProfile(loadedProfile);
+      } catch (error) {
+        setProfileError(error instanceof Error ? error.message : "Impossible de charger le profil.");
+      } finally {
+        setProfileLoading(false);
+      }
+    }
+
+    return getHomeRouteForRole(authenticatedUser.role);
   }
 
-  async function signup(name: string, email: string, password: string) {
+  async function signup(name: string, email: string, password: string): Promise<AuthHomeRoute | null> {
     const payload = await apiRequest<AuthPayload>("/api/auth/register/", {
       method: "POST",
       authenticated: false,
@@ -174,10 +230,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await persistSession(registeredUser, directAccessToken, refreshToken);
       setUser(registeredUser);
       setToken(directAccessToken);
-      return;
+      return getHomeRouteForRole(registeredUser.role);
     }
 
-    await login(email, password);
+    return login(email, password);
   }
 
   async function setUserType(type: UserType) {
@@ -188,9 +244,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   async function logout() {
-    await Promise.all([AsyncStorage.removeItem(USER_STORAGE_KEY), clearStoredTokens()]);
+    await Promise.all([AsyncStorage.multiRemove([USER_STORAGE_KEY, PROFILE_STORAGE_KEY]), clearStoredTokens()]);
     setUser(null);
     setToken(null);
+    setProfile(null);
+    setProfileError(null);
     router.replace("/(auth)/login");
   }
 
@@ -207,8 +265,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         token,
         role,
+        profile,
+        profileLoading,
+        profileError,
+        homeRoute,
         isAuthenticated: Boolean(user && token),
         isLoading,
+        refreshProfile,
         login,
         signup,
         setUserType,

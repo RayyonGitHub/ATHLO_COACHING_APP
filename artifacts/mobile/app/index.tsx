@@ -1,10 +1,11 @@
 import { Redirect } from "expo-router";
+import type { Href } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import { ActivityIndicator, View } from "react-native";
 import { useColors } from "@/hooks/useColors";
 
 export default function Index() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, homeRoute } = useAuth();
   const colors = useColors();
 
   if (isLoading) {
@@ -16,7 +17,7 @@ export default function Index() {
   }
 
   if (isAuthenticated) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href={(homeRoute ?? "/(tabs)") as Href} />;
   }
 
   return <Redirect href="/(auth)/login" />;

@@ -119,6 +119,9 @@ function ClassicTabLayout() {
           tabBarIcon: ({ color }) => <Feather name="user" size={22} color={color} />,
         }}
       />
+      <Tabs.Screen name="coach" options={{ href: null }} />
+      <Tabs.Screen name="athlete" options={{ href: null }} />
+      <Tabs.Screen name="prospect" options={{ href: null }} />
     </Tabs>
   );
 }

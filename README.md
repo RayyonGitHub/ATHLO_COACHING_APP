@@ -170,6 +170,10 @@ pnpm run build
 
 Depuis `artifacts/mobile`:
 
+````$env:EXPO_PUBLIC_API_URL="http://localhost:8000"
+pnpm --dir artifacts/mobile exec expo start --web --localhost --port 8082
+````
+
 ```powershell
 pnpm exec expo start --web --localhost --port 8081
 ```

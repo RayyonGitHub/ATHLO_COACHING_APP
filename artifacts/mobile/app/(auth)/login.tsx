@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
+import type { Href } from "expo-router";
 import React, { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -39,8 +40,8 @@ export default function LoginScreen() {
     setLoading(true);
     setError("");
     try {
-      await login(email, password);
-      router.replace("/(tabs)");
+      const nextRoute = await login(email, password);
+      router.replace((nextRoute ?? "/(tabs)") as Href);
     } catch (error) {
       setError(getErrorMessage(error));
     } finally {
