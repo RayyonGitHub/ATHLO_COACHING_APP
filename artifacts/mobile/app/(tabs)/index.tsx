@@ -1,13 +1,15 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,7 +17,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useAthleteDashboard } from "@/hooks/useAthleteDashboard";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useColors } from "@/hooks/useColors";
-import type { AthleteDashboardStats, AthleteStats, Client, CoachAnalytics, Programme, Seance } from "@/lib/types";
+import { activateProspectAthlete, fetchPublicCoaches, startProspectCheckout } from "@/lib/prospect-api";
+import type { AthleteDashboardStats, AthleteStats, Client, CoachAnalytics, Programme, ProspectCheckoutSession, ProspectOfferType, PublicCoach, Seance } from "@/lib/types";
 
 export default function DashboardScreen() {
   const colors = useColors();
@@ -33,6 +36,7 @@ export default function DashboardScreen() {
   }
 
   const isCoach = user?.userType === "coach";
+  const isProspect = user?.role === "prospect";
   const firstName = getFirstName(profile?.first_name, user?.name, isCoach ? "Coach" : "Athlete");
 
   return (
@@ -78,7 +82,7 @@ export default function DashboardScreen() {
         </Pressable>
       </View>
 
-      {isCoach ? <CoachDashboard /> : <ClientDashboard />}
+      {isCoach ? <CoachDashboard /> : isProspect ? <ProspectDashboard /> : <ClientDashboard />}
     </ScrollView>
   );
 }
@@ -414,9 +418,227 @@ function AthleteStatCard({ icon, value, label }: { icon: keyof typeof Feather.gl
   );
 }
 
+const OFFER_LABELS: Record<ProspectOfferType, string> = {
+  seance: "Seance",
+  pack: "Pack",
+  abonnement: "Abonnement",
+};
+
+function getCoachName(coach: PublicCoach): string {
+  return safeText(coach.full_name) || `${safeText(coach.prenom)} ${safeText(coach.nom)}`.trim() || "Coach ATHLO";
+}
+
+function getOfferPrice(coach: PublicCoach, offer: ProspectOfferType): number | null {
+  const value = coach.tarifs?.[offer];
+  return typeof value === "number" ? value : null;
+}
+
+function parseOptionalNumber(value: string): number | null {
+  const trimmed = value.trim().replace(",", ".");
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function ProspectDashboard() {
+  const { user, profile, updateUser } = useAuth();
+  const firstName = getFirstName(profile?.first_name, user?.name, "Sportif");
+  const [coaches, setCoaches] = useState<PublicCoach[]>([]);
+  const [selectedCoach, setSelectedCoach] = useState<PublicCoach | null>(null);
+  const [selectedOffer, setSelectedOffer] = useState<ProspectOfferType>("abonnement");
+  const [checkout, setCheckout] = useState<ProspectCheckoutSession | null>(null);
+  const [form, setForm] = useState({
+    prenom: safeText(profile?.first_name) || safeText(user?.name).split(" ")[0] || "",
+    nom: safeText(profile?.last_name) || safeText(user?.name).split(" ").slice(1).join(" ") || "",
+    telephone: "",
+    age: "",
+    taille: "",
+    poids: "",
+    objectifs_sportifs: "",
+  });
+  const [isLoadingCoaches, setIsLoadingCoaches] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [prospectError, setProspectError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function loadCoaches() {
+      setIsLoadingCoaches(true);
+      setProspectError(null);
+      try {
+        const loadedCoaches = await fetchPublicCoaches();
+        if (mounted) setCoaches(loadedCoaches);
+      } catch (error) {
+        if (mounted) setProspectError(error instanceof Error ? error.message : "Impossible de charger les coachs.");
+      } finally {
+        if (mounted) setIsLoadingCoaches(false);
+      }
+    }
+
+    void loadCoaches();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  async function handleStartCheckout(coach: PublicCoach, offer: ProspectOfferType) {
+    setSelectedCoach(coach);
+    setSelectedOffer(offer);
+    setProspectError(null);
+    setIsSubmitting(true);
+
+    try {
+      const session = await startProspectCheckout(coach.id, offer);
+      setCheckout(session);
+    } catch (error) {
+      setCheckout(null);
+      setProspectError(error instanceof Error ? error.message : "Impossible de preparer le paiement.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleActivateAthlete() {
+    if (!checkout) return;
+    if (!form.prenom.trim() || !form.nom.trim()) {
+      setProspectError("Prenom et nom sont obligatoires.");
+      return;
+    }
+
+    setProspectError(null);
+    setIsSubmitting(true);
+
+    try {
+      await activateProspectAthlete({
+        checkout_token: checkout.checkout_token,
+        prenom: form.prenom.trim(),
+        nom: form.nom.trim(),
+        telephone: form.telephone.trim(),
+        age: parseOptionalNumber(form.age),
+        taille: parseOptionalNumber(form.taille),
+        poids: parseOptionalNumber(form.poids),
+        genre: "M",
+        niveau_activite: "1.55",
+        type_entrainement: "Musculation",
+        objectifs_sportifs: form.objectifs_sportifs.trim(),
+        consentement_rgpd: true,
+      });
+
+      await updateUser({ role: "athlete", userType: "client", name: `${form.prenom.trim()} ${form.nom.trim()}`.trim() });
+      router.replace("/(tabs)/athlete");
+    } catch (error) {
+      setProspectError(error instanceof Error ? error.message : "Impossible d'activer le profil athlete.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <>
+      <View style={styles.athleteTopHero}>
+        <LinearGradient
+          colors={["rgba(255,106,0,0.28)", "rgba(19,19,23,1)", "rgba(11,11,15,1)"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.athleteTopHeroGradient}
+        >
+          <View style={styles.athleteGlowOne} />
+          <View style={styles.athleteGlowTwo} />
+          <View style={styles.athleteHeroTopRow}>
+            <View style={styles.athleteModeBadge}>
+              <View style={styles.athleteModeDot} />
+              <Text style={styles.athleteModeText}>Prospect Mode</Text>
+            </View>
+            <View style={styles.athleteEnergyIcon}>
+              <Feather name="search" size={18} color="#FF6A00" />
+            </View>
+          </View>
+
+          <Text style={styles.athleteHeroDate}>{getTodayLabel()}</Text>
+          <Text style={styles.athleteTopTitle}>Salut, {firstName}</Text>
+          <Text style={styles.athleteTopSubtitle}>
+            Trouve un coach et active ton espace athlete pour debloquer tes programmes et statistiques.
+          </Text>
+        </LinearGradient>
+      </View>
+
+      {prospectError ? <ErrorCard message={prospectError} onRetry={() => setProspectError(null)} /> : null}
+
+      {checkout && selectedCoach ? (
+        <View style={styles.prospectCheckoutCard}>
+          <Text style={styles.prospectSectionTitle}>Activation athlete</Text>
+          <Text style={styles.prospectCheckoutText}>
+            {getCoachName(selectedCoach)} - {checkout.offer.label} ({checkout.offer.price} EUR)
+          </Text>
+          <View style={styles.prospectFormGrid}>
+            <TextInput placeholder="Prenom" placeholderTextColor="#6B7280" value={form.prenom} onChangeText={(prenom) => setForm((value) => ({ ...value, prenom }))} style={styles.prospectInput} />
+            <TextInput placeholder="Nom" placeholderTextColor="#6B7280" value={form.nom} onChangeText={(nom) => setForm((value) => ({ ...value, nom }))} style={styles.prospectInput} />
+            <TextInput placeholder="Telephone" placeholderTextColor="#6B7280" value={form.telephone} onChangeText={(telephone) => setForm((value) => ({ ...value, telephone }))} style={styles.prospectInput} />
+            <TextInput placeholder="Age" placeholderTextColor="#6B7280" value={form.age} onChangeText={(age) => setForm((value) => ({ ...value, age }))} keyboardType="numeric" style={styles.prospectInput} />
+            <TextInput placeholder="Taille cm" placeholderTextColor="#6B7280" value={form.taille} onChangeText={(taille) => setForm((value) => ({ ...value, taille }))} keyboardType="numeric" style={styles.prospectInput} />
+            <TextInput placeholder="Poids kg" placeholderTextColor="#6B7280" value={form.poids} onChangeText={(poids) => setForm((value) => ({ ...value, poids }))} keyboardType="numeric" style={styles.prospectInput} />
+            <TextInput placeholder="Objectif sportif" placeholderTextColor="#6B7280" value={form.objectifs_sportifs} onChangeText={(objectifs_sportifs) => setForm((value) => ({ ...value, objectifs_sportifs }))} style={[styles.prospectInput, styles.prospectInputFull]} />
+          </View>
+          <Pressable disabled={isSubmitting} onPress={() => void handleActivateAthlete()} style={[styles.prospectPrimaryButton, isSubmitting && styles.disabledButton]}>
+            {isSubmitting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.prospectPrimaryText}>Activer mon profil athlete</Text>}
+          </Pressable>
+          <Pressable disabled={isSubmitting} onPress={() => setCheckout(null)} style={styles.prospectSecondaryButton}>
+            <Text style={styles.prospectSecondaryText}>Changer d'offre</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <Text style={styles.prospectSectionTitle}>Choisir un coach</Text>
+          {isLoadingCoaches ? (
+            <View style={styles.athleteEmptyHero}>
+              <ActivityIndicator color="#FF6A00" />
+              <Text style={styles.athleteEmptyText}>Chargement des coachs...</Text>
+            </View>
+          ) : coaches.length === 0 ? (
+            <View style={styles.athleteEmptyHero}>
+              <Feather name="user-plus" size={30} color="#FF6A00" />
+              <Text style={styles.athleteEmptyTitle}>Aucun coach disponible</Text>
+              <Text style={styles.athleteEmptyText}>Ajoute un coach cote backend pour tester le parcours.</Text>
+            </View>
+          ) : (
+            coaches.map((coach) => (
+              <View key={String(coach.id)} style={styles.prospectCoachCard}>
+                <View style={styles.prospectCoachHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.prospectCoachName}>{getCoachName(coach)}</Text>
+                    <Text style={styles.prospectCoachMeta}>
+                      {safeText(coach.ville) || "Ville non renseignee"} - {typeof coach.note === "number" ? `${coach.note}/5` : "Nouveau coach"}
+                    </Text>
+                  </View>
+                  <Feather name="star" size={20} color="#FF6A00" />
+                </View>
+                {coach.specialites?.length ? (
+                  <Text style={styles.prospectCoachSpecs}>{coach.specialites.slice(0, 3).join(" / ")}</Text>
+                ) : null}
+                <View style={styles.prospectOfferRow}>
+                  {(["seance", "pack", "abonnement"] as ProspectOfferType[]).map((offer) => {
+                    const price = getOfferPrice(coach, offer);
+                    return (
+                      <Pressable key={offer} disabled={isSubmitting || price === null} onPress={() => void handleStartCheckout(coach, offer)} style={[styles.prospectOfferButton, price === null && styles.disabledButton]}>
+                        <Text style={styles.prospectOfferLabel}>{OFFER_LABELS[offer]}</Text>
+                        <Text style={styles.prospectOfferPrice}>{price === null ? "-" : `${price} EUR`}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 function ClientDashboard() {
-  const { dashboardStats, stats, programmes, seances, isLoading, error, refetch } = useAthleteDashboard();
   const { user, profile } = useAuth();
+  const { dashboardStats, stats, programmes, seances, isLoading, error, refetch } = useAthleteDashboard(user?.role === "athlete");
   const firstName = getFirstName(profile?.first_name, user?.name, "Athlète");
   const currentProgramme = getCurrentProgramme(programmes);
   const programmeProgress = getProgrammeProgress(currentProgramme, dashboardStats);
@@ -1159,6 +1381,134 @@ const styles = StyleSheet.create({
   },
   athleteEmptyTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "900", textAlign: "center" },
   athleteEmptyText: { color: "#6B7280", fontSize: 13, fontWeight: "700", textAlign: "center", lineHeight: 18 },
+  prospectSectionTitle: {
+    color: "#6B7280",
+    fontSize: 10,
+    textTransform: "uppercase",
+    letterSpacing: 3,
+    fontWeight: "900",
+    marginBottom: 16,
+  },
+  prospectCoachCard: {
+    backgroundColor: "#131317",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.06)",
+    padding: 18,
+    marginBottom: 14,
+  },
+  prospectCoachHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  prospectCoachName: {
+    color: "#FFFFFF",
+    fontSize: 17,
+    fontWeight: "900",
+  },
+  prospectCoachMeta: {
+    color: "#6B7280",
+    fontSize: 12,
+    fontWeight: "700",
+    marginTop: 4,
+  },
+  prospectCoachSpecs: {
+    color: "#9CA3AF",
+    fontSize: 13,
+    fontWeight: "700",
+    marginTop: 14,
+  },
+  prospectOfferRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 16,
+  },
+  prospectOfferButton: {
+    flex: 1,
+    minHeight: 58,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,106,0,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(255,106,0,0.24)",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  prospectOfferLabel: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    fontWeight: "900",
+    textTransform: "uppercase",
+  },
+  prospectOfferPrice: {
+    color: "#FF6A00",
+    fontSize: 12,
+    fontWeight: "900",
+    marginTop: 4,
+  },
+  prospectCheckoutCard: {
+    backgroundColor: "#131317",
+    borderWidth: 1,
+    borderColor: "rgba(255,106,0,0.22)",
+    borderRadius: 22,
+    padding: 18,
+    marginBottom: 24,
+  },
+  prospectCheckoutText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "800",
+    marginBottom: 16,
+  },
+  prospectFormGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  prospectInput: {
+    width: "48%",
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    backgroundColor: "#0B0B0F",
+    color: "#FFFFFF",
+    paddingHorizontal: 12,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  prospectInputFull: {
+    width: "100%",
+  },
+  prospectPrimaryButton: {
+    minHeight: 52,
+    borderRadius: 14,
+    backgroundColor: "#FF6A00",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 16,
+  },
+  prospectPrimaryText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "900",
+  },
+  prospectSecondaryButton: {
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 8,
+  },
+  prospectSecondaryText: {
+    color: "#FF6A00",
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  disabledButton: {
+    opacity: 0.55,
+  },
   athleteSkeletonHero: {
     height: 182,
     backgroundColor: "rgba(255,255,255,0.05)",

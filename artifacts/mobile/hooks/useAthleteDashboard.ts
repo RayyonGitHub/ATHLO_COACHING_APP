@@ -26,7 +26,7 @@ function getRejectedMessages(results: PromiseSettledResult<unknown>[]): string[]
     .map((result) => getErrorMessage(result.reason));
 }
 
-export function useAthleteDashboard(): AthleteDashboardState {
+export function useAthleteDashboard(enabled = true): AthleteDashboardState {
   const [dashboardStats, setDashboardStats] = useState<AthleteDashboardStats | null>(null);
   const [stats, setStats] = useState<AthleteStats | null>(null);
   const [programmes, setProgrammes] = useState<Programme[]>([]);
@@ -35,6 +35,16 @@ export function useAthleteDashboard(): AthleteDashboardState {
   const [error, setError] = useState<string | null>(null);
 
   const refetch = useCallback(async () => {
+    if (!enabled) {
+      setDashboardStats(null);
+      setStats(null);
+      setProgrammes([]);
+      setSeances([]);
+      setError(null);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
 
@@ -72,7 +82,7 @@ export function useAthleteDashboard(): AthleteDashboardState {
     const rejectedMessages = getRejectedMessages([dashboardStatsResult, statsResult, programmesResult, seancesResult]);
     setError(programmesResult.status === "rejected" && seancesResult.status === "rejected" ? rejectedMessages.join("\n") : null);
     setIsLoading(false);
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     void refetch();

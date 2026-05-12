@@ -34,6 +34,70 @@ export interface ProspectProfile extends BaseProfile {
 
 export type UserProfile = CoachProfile | AthleteProfile | ProspectProfile;
 
+export type ProspectOfferType = "seance" | "pack" | "abonnement";
+
+export interface PublicCoach {
+  id: string | number;
+  nom?: string | null;
+  prenom?: string | null;
+  full_name?: string | null;
+  ville?: string | null;
+  specialites?: string[];
+  note?: number | null;
+  avis?: number | null;
+  tarifs?: Partial<Record<ProspectOfferType, number>>;
+  programmes_gratuits?: Array<{
+    id: string | number;
+    titre?: string | null;
+    duree?: string | null;
+  }>;
+  image?: string | null;
+}
+
+export interface ProspectCheckoutSession {
+  client_secret?: string | null;
+  checkout_token: string;
+  coach: PublicCoach;
+  offer: {
+    type: ProspectOfferType;
+    label: string;
+    price: number;
+  };
+}
+
+export interface ProspectActivationPayload {
+  checkout_token: string;
+  prenom: string;
+  nom: string;
+  telephone?: string;
+  age?: number | null;
+  taille?: number | null;
+  poids?: number | null;
+  genre?: "M" | "F" | "O";
+  niveau_activite?: "1.2" | "1.375" | "1.55" | "1.725" | "1.9";
+  poids_cible?: number | null;
+  type_entrainement?: string;
+  objectifs_sportifs?: string;
+  pathologies_blessures?: string;
+  consentement_rgpd?: boolean;
+}
+
+export interface ProspectActivationResponse {
+  message: string;
+  token?: string;
+  refresh?: string;
+  user?: {
+    id: string | number;
+    email: string;
+    name: string;
+    role: "athlete";
+  };
+  athlete?: {
+    id: string | number;
+    coach_id: string | number;
+  };
+}
+
 export interface CoachAnalytics {
   active_clients_count?: number | null;
   clients_count?: number | null;
