@@ -96,10 +96,53 @@ export interface Programme {
   id: string | number;
   title?: string | null;
   name?: string | null;
+  description?: string | null;
   coach_name?: string | null;
+  duration?: string | null;
+  duration_weeks?: number | null;
+  weeks?: number | null;
+  level?: string | null;
+  sessions_count?: number | null;
+  seances_count?: number | null;
   progress?: number | null;
   completion_percentage?: number | null;
   completed_percentage?: number | null;
   is_current?: boolean | null;
   status?: string | null;
+}
+
+export interface Exercice {
+  id: string | number;
+  name?: string | null;
+  title?: string | null;
+  description?: string | null;
+  muscle?: string | null;
+  muscle_group?: string | null;
+}
+
+export interface SeanceProgramme {
+  id: string | number;
+  title?: string | null;
+  name?: string | null;
+  description?: string | null;
+  order?: number | null;
+  duration_minutes?: number | null;
+  exercices?: Exercice[];
+  exercises?: Exercice[];
+  exercise_prescriptions?: Array<{
+    id?: string | number;
+    exercice?: Exercice | null;
+    exercise?: Exercice | null;
+    sets?: number | string | null;
+    series?: number | string | null;
+    reps?: number | string | null;
+    repetitions?: number | string | null;
+    rest?: string | null;
+    rest_seconds?: number | null;
+  }>;
+}
+
+export interface ProgrammeDetail extends Programme {
+  seances?: SeanceProgramme[];
+  sessions?: SeanceProgramme[];
 }

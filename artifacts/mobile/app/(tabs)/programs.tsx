@@ -1,5 +1,7 @@
-import { Feather } from "@expo/vector-icons";
-import React, { useState } from "react";
+﻿import { Feather } from "@expo/vector-icons";
+import { router } from "expo-router";
+import type { Href } from "expo-router";
+import React from "react";
 import {
   Platform,
   Pressable,
@@ -9,267 +11,232 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AthloCard } from "@/components/ui/AthloCard";
-import { AthloBadge } from "@/components/ui/AthloBadge";
-import { AthloProgressBar } from "@/components/ui/AthloProgressBar";
-import { SectionHeader } from "@/components/ui/SectionHeader";
 import { useAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
+import { usePrograms } from "@/hooks/usePrograms";
+import type { Programme } from "@/lib/types";
 
-const PROGRAMS = [
-  {
-    id: "1",
-    title: "12-Week Strength Foundation",
-    weeks: 12,
-    sessions: 4,
-    level: "Intermediate",
-    assignedTo: ["Alex R.", "Jordan K."],
-    description: "Progressive overload strength program with compound movements",
-    tags: ["Strength", "Hypertrophy"],
-    completion: 68,
-  },
-  {
-    id: "2",
-    title: "Marathon Prep Plan",
-    weeks: 16,
-    sessions: 5,
-    level: "Advanced",
-    assignedTo: ["Sarah M."],
-    description: "High-mileage endurance building for race day performance",
-    tags: ["Cardio", "Endurance"],
-    completion: 32,
-  },
-  {
-    id: "3",
-    title: "HIIT & Fat Loss Protocol",
-    weeks: 8,
-    sessions: 3,
-    level: "Beginner",
-    assignedTo: ["Maya P.", "Tom B.", "Lisa K."],
-    description: "Metabolic conditioning with interval training and nutrition guidance",
-    tags: ["HIIT", "Fat Loss"],
-    completion: 85,
-  },
-];
+const BACKGROUND = "#0B0B0F";
+const CARD = "#131317";
+const PRIMARY = "#FF6A00";
 
-const MY_PLANS = [
-  {
-    id: "4",
-    title: "12-Week Strength Foundation",
-    coach: "Marcus Chen",
-    week: 8,
-    totalWeeks: 12,
-    nextSession: "Upper Body — Today 7 AM",
-    tags: ["Strength"],
-    completion: 68,
-  },
-];
+function safeText(value: string | null | undefined): string {
+  return typeof value === "string" ? value : "";
+}
 
-const EXERCISES = [
-  { name: "Barbell Back Squat", sets: "4", reps: "6-8", rest: "3 min", muscle: "Legs" },
-  { name: "Romanian Deadlift", sets: "3", reps: "8-10", rest: "2 min", muscle: "Posterior" },
-  { name: "Bench Press", sets: "4", reps: "6-8", rest: "3 min", muscle: "Chest" },
-  { name: "Pull-Ups", sets: "3", reps: "Max", rest: "2 min", muscle: "Back" },
-  { name: "Overhead Press", sets: "3", reps: "8-10", rest: "2 min", muscle: "Shoulders" },
-];
+function getProgrammeTitle(programme: Programme): string {
+  return safeText(programme.title) || safeText(programme.name) || "Programme ATHLO";
+}
+
+function getDuration(programme: Programme): string {
+  if (typeof programme.duration_weeks === "number") return `${programme.duration_weeks} semaines`;
+  if (typeof programme.weeks === "number") return `${programme.weeks} semaines`;
+  return safeText(programme.duration) || "Durée libre";
+}
+
+function getSessionsCount(programme: Programme): string {
+  const count = programme.sessions_count ?? programme.seances_count;
+  return typeof count === "number" ? `${count} séances` : "Séances à définir";
+}
+
+function SkeletonList() {
+  return (
+    <>
+      <View style={styles.skeletonCard} />
+      <View style={styles.skeletonCard} />
+      <View style={styles.skeletonCard} />
+    </>
+  );
+}
+
+function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <View style={styles.errorCard}>
+      <Feather name="alert-triangle" size={22} color="#EF4444" />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.errorTitle}>Impossible de charger les programmes</Text>
+        <Text style={styles.errorText}>{message}</Text>
+      </View>
+      <Pressable onPress={onRetry} style={styles.retryButton}>
+        <Text style={styles.retryText}>Réessayer</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function EmptyState() {
+  return (
+    <View style={styles.emptyCard}>
+      <Feather name="clipboard" size={34} color={PRIMARY} />
+      <Text style={styles.emptyTitle}>Aucun programme</Text>
+      <Text style={styles.emptyText}>Les programmes créés par ton coach apparaîtront ici.</Text>
+    </View>
+  );
+}
+
+function ProgrammeCard({ programme, readonly }: { programme: Programme; readonly: boolean }) {
+  const id = Number(programme.id);
+  const canOpen = Number.isFinite(id);
+
+  return (
+    <Pressable
+      disabled={!canOpen}
+      onPress={() => router.push({ pathname: "/programs/[id]", params: { id: String(id) } } as unknown as Href)}
+      style={({ pressed }) => [styles.programmeCard, pressed && styles.pressedCard]}
+    >
+      <View style={styles.cardGlow} />
+      <View style={styles.cardTopRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.programmeTitle}>{getProgrammeTitle(programme)}</Text>
+          <Text style={styles.programmeDescription} numberOfLines={2}>
+            {safeText(programme.description) || "Programme personnalisé ATHLO."}
+          </Text>
+        </View>
+        <Feather name={readonly ? "eye" : "edit-3"} size={18} color={PRIMARY} />
+      </View>
+
+      <View style={styles.badgeRow}>
+        <Text style={styles.badge}>{safeText(programme.level) || "Tous niveaux"}</Text>
+        <Text style={styles.badge}>{getDuration(programme)}</Text>
+        <Text style={styles.badge}>{getSessionsCount(programme)}</Text>
+      </View>
+    </Pressable>
+  );
+}
 
 export default function ProgramsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { programmes, isLoading, error, refetch } = usePrograms();
   const isCoach = user?.userType === "coach";
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <View
-        style={[
-          styles.header,
-          { paddingTop: insets.top + (Platform.OS === "web" ? 67 : 0) },
-        ]}
-      >
-        <Text style={[styles.headerTitle, { color: colors.foreground }]}>
-          {isCoach ? "Programs" : "My Plans"}
-        </Text>
-        {isCoach && (
-          <Pressable style={[styles.addBtn, { backgroundColor: colors.primary }]}>
-            <Feather name="plus" size={20} color="#FFF" />
-          </Pressable>
-        )}
+    <View style={[styles.root, { backgroundColor: colors.background || BACKGROUND }]}>
+      <View style={[styles.header, { paddingTop: insets.top + (Platform.OS === "web" ? 67 : 0) }]}>
+        <View>
+          <Text style={styles.headerEyebrow}>{isCoach ? "Bibliothèque coach" : "Mes entraînements"}</Text>
+          <Text style={styles.headerTitle}>Programmes</Text>
+        </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 100 }]}
-        showsVerticalScrollIndicator={false}
-      >
-        {isCoach ? <CoachPrograms colors={colors} /> : <ClientPlans colors={colors} />}
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 100 }]} showsVerticalScrollIndicator={false}>
+        {isCoach ? (
+          <Pressable style={styles.createButton}>
+            <Feather name="plus" size={18} color="#FFFFFF" />
+            <Text style={styles.createButtonText}>Créer un programme</Text>
+          </Pressable>
+        ) : null}
+
+        {isLoading ? <SkeletonList /> : null}
+        {!isLoading && error ? <ErrorState message={error} onRetry={() => void refetch()} /> : null}
+        {!isLoading && !error && programmes.length === 0 ? <EmptyState /> : null}
+        {!isLoading && !error
+          ? programmes.map((programme) => <ProgrammeCard key={String(programme.id)} programme={programme} readonly={!isCoach} />)
+          : null}
       </ScrollView>
     </View>
   );
 }
 
-function CoachPrograms({ colors }: { colors: ReturnType<typeof useColors> }) {
-  return (
-    <>
-      <SectionHeader title="Your Programs" action="New Program" />
-      {PROGRAMS.map((p) => (
-        <Pressable
-          key={p.id}
-          style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1, marginBottom: 14 })}
-        >
-          <AthloCard>
-            <View style={styles.progHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.progTitle, { color: colors.foreground }]}>{p.title}</Text>
-                <Text style={[styles.progDesc, { color: colors.mutedForeground }]}>
-                  {p.description}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.tagRow}>
-              {p.tags.map((t) => (
-                <AthloBadge key={t} label={t} size="sm" />
-              ))}
-              <AthloBadge label={p.level} color="#8B5CF6" size="sm" />
-            </View>
-            <View style={styles.progMeta}>
-              <View style={styles.metaItem}>
-                <Feather name="calendar" size={13} color={colors.mutedForeground} />
-                <Text style={[styles.metaText, { color: colors.mutedForeground }]}>
-                  {p.weeks} weeks
-                </Text>
-              </View>
-              <View style={styles.metaItem}>
-                <Feather name="zap" size={13} color={colors.mutedForeground} />
-                <Text style={[styles.metaText, { color: colors.mutedForeground }]}>
-                  {p.sessions}x/week
-                </Text>
-              </View>
-              <View style={styles.metaItem}>
-                <Feather name="users" size={13} color={colors.mutedForeground} />
-                <Text style={[styles.metaText, { color: colors.mutedForeground }]}>
-                  {p.assignedTo.length} athletes
-                </Text>
-              </View>
-            </View>
-            <AthloProgressBar
-              value={p.completion}
-              label="Avg. completion"
-              showPercent
-              style={{ marginTop: 12 }}
-            />
-          </AthloCard>
-        </Pressable>
-      ))}
-
-      <SectionHeader title="Exercise Library" />
-      {EXERCISES.map((e, i) => (
-        <AthloCard key={i} style={styles.exerciseCard} padding={14}>
-          <View style={styles.exerciseRow}>
-            <View style={[styles.exIcon, { backgroundColor: `${colors.primary}20` }]}>
-              <Feather name="activity" size={16} color={colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.exName, { color: colors.foreground }]}>{e.name}</Text>
-              <Text style={[styles.exMuscle, { color: colors.mutedForeground }]}>{e.muscle}</Text>
-            </View>
-            <View style={styles.exStats}>
-              <Text style={[styles.exStatVal, { color: colors.foreground }]}>{e.sets}</Text>
-              <Text style={[styles.exStatLabel, { color: colors.mutedForeground }]}>sets</Text>
-            </View>
-            <View style={styles.exStats}>
-              <Text style={[styles.exStatVal, { color: colors.foreground }]}>{e.reps}</Text>
-              <Text style={[styles.exStatLabel, { color: colors.mutedForeground }]}>reps</Text>
-            </View>
-          </View>
-        </AthloCard>
-      ))}
-    </>
-  );
-}
-
-function ClientPlans({ colors }: { colors: ReturnType<typeof useColors> }) {
-  return (
-    <>
-      {MY_PLANS.map((p) => (
-        <AthloCard key={p.id} glow style={styles.myPlan}>
-          <View style={styles.planHeader}>
-            <View>
-              <Text style={[styles.planTitle, { color: colors.foreground }]}>{p.title}</Text>
-              <Text style={[styles.planCoach, { color: colors.mutedForeground }]}>
-                by {p.coach}
-              </Text>
-            </View>
-            <Text style={[styles.weekBadge, { color: colors.primary }]}>
-              Week {p.week}/{p.totalWeeks}
-            </Text>
-          </View>
-          <AthloProgressBar value={p.completion} showPercent style={{ marginVertical: 16 }} />
-          <AthloCard style={styles.nextSessionBox} padding={12}>
-            <Feather name="zap" size={14} color={colors.primary} />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.nextLabel, { color: colors.mutedForeground }]}>Next session</Text>
-              <Text style={[styles.nextVal, { color: colors.foreground }]}>{p.nextSession}</Text>
-            </View>
-            <Feather name="arrow-right" size={16} color={colors.primary} />
-          </AthloCard>
-        </AthloCard>
-      ))}
-
-      <SectionHeader title="Today's Workout" />
-      <AthloCard style={{ marginBottom: 12 }}>
-        <Text style={[styles.workoutTitle, { color: colors.foreground }]}>
-          Upper Body Power — Day 24
-        </Text>
-        {EXERCISES.slice(2).map((e, i) => (
-          <View key={i} style={[styles.exListItem, { borderTopColor: colors.border, borderTopWidth: i === 0 ? 1 : 0 }]}>
-            <Text style={[styles.exListName, { color: colors.foreground }]}>{e.name}</Text>
-            <Text style={[styles.exListMeta, { color: colors.mutedForeground }]}>
-              {e.sets} × {e.reps}
-            </Text>
-          </View>
-        ))}
-      </AthloCard>
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: BACKGROUND },
   header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
     paddingHorizontal: 20,
-    paddingBottom: 8,
+    paddingBottom: 20,
   },
-  headerTitle: { fontSize: 28, fontWeight: "700", fontFamily: "Inter_700Bold" },
-  addBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  headerEyebrow: {
+    color: "#6B7280",
+    fontSize: 10,
+    fontWeight: "900",
+    textTransform: "uppercase",
+    letterSpacing: 3,
+    marginBottom: 8,
+  },
+  headerTitle: {
+    color: "#FFFFFF",
+    fontSize: 32,
+    fontWeight: "900",
+    fontStyle: "italic",
+  },
   scroll: { paddingHorizontal: 20 },
-  progHeader: { flexDirection: "row", gap: 12, marginBottom: 12 },
-  progTitle: { fontSize: 16, fontWeight: "700", fontFamily: "Inter_700Bold", marginBottom: 4 },
-  progDesc: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17 },
-  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 },
-  progMeta: { flexDirection: "row", gap: 16 },
-  metaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  metaText: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  exerciseCard: { marginBottom: 8 },
-  exerciseRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  exIcon: { width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  exName: { fontSize: 14, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
-  exMuscle: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
-  exStats: { alignItems: "center", minWidth: 32 },
-  exStatVal: { fontSize: 14, fontWeight: "700", fontFamily: "Inter_700Bold" },
-  exStatLabel: { fontSize: 10, fontFamily: "Inter_400Regular" },
-  myPlan: { marginBottom: 16 },
-  planHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  planTitle: { fontSize: 17, fontWeight: "700", fontFamily: "Inter_700Bold" },
-  planCoach: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 3 },
-  weekBadge: { fontSize: 13, fontWeight: "700", fontFamily: "Inter_700Bold" },
-  nextSessionBox: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "transparent", borderRadius: 10 },
-  nextLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
-  nextVal: { fontSize: 13, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
-  workoutTitle: { fontSize: 15, fontWeight: "700", fontFamily: "Inter_700Bold", marginBottom: 14 },
-  exListItem: { paddingVertical: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  exListName: { fontSize: 14, fontFamily: "Inter_500Medium" },
-  exListMeta: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  createButton: {
+    backgroundColor: PRIMARY,
+    borderRadius: 14,
+    paddingVertical: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    marginBottom: 24,
+  },
+  createButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
+  programmeCard: {
+    backgroundColor: CARD,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.05)",
+    borderRadius: 24,
+    padding: 20,
+    marginBottom: 16,
+    overflow: "hidden",
+    position: "relative",
+  },
+  pressedCard: { opacity: 0.86 },
+  cardGlow: {
+    position: "absolute",
+    top: -40,
+    right: -40,
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: "rgba(255,106,0,0.08)",
+  },
+  cardTopRow: { flexDirection: "row", alignItems: "flex-start", gap: 14 },
+  programmeTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", marginBottom: 8 },
+  programmeDescription: { color: "#9CA3AF", fontSize: 13, lineHeight: 19, fontWeight: "600" },
+  badgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 },
+  badge: {
+    color: "#D1D5DB",
+    backgroundColor: "rgba(255,255,255,0.05)",
+    fontSize: 10,
+    textTransform: "uppercase",
+    letterSpacing: 1.4,
+    fontWeight: "900",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  skeletonCard: {
+    height: 128,
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderRadius: 24,
+    marginBottom: 16,
+  },
+  errorCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: "rgba(239,68,68,0.10)",
+    borderWidth: 1,
+    borderColor: "rgba(239,68,68,0.20)",
+    borderRadius: 16,
+    padding: 16,
+  },
+  errorTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "900", marginBottom: 3 },
+  errorText: { color: "#FCA5A5", fontSize: 12, lineHeight: 17 },
+  retryButton: { backgroundColor: PRIMARY, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
+  retryText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  emptyCard: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: CARD,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.05)",
+    borderRadius: 24,
+    padding: 28,
+    gap: 10,
+  },
+  emptyTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
+  emptyText: { color: "#6B7280", fontSize: 13, fontWeight: "700", textAlign: "center" },
 });
