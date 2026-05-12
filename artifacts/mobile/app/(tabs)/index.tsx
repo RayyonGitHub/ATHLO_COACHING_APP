@@ -11,20 +11,16 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AthloCard } from "@/components/ui/AthloCard";
-import { AthloProgressBar } from "@/components/ui/AthloProgressBar";
-import { SessionCard } from "@/components/ui/SessionCard";
-import { SectionHeader } from "@/components/ui/SectionHeader";
-import { StatWidget } from "@/components/ui/StatWidget";
 import { useAuth } from "@/context/AuthContext";
+import { useAthleteDashboard } from "@/hooks/useAthleteDashboard";
 import { useDashboard } from "@/hooks/useDashboard";
 import { useColors } from "@/hooks/useColors";
-import type { Client, CoachAnalytics, Seance } from "@/lib/types";
+import type { AthleteDashboardStats, AthleteStats, Client, CoachAnalytics, Programme, Seance } from "@/lib/types";
 
 export default function DashboardScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user, isAuthenticated } = useAuth();
+  const { user, profile, isAuthenticated } = useAuth();
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -37,6 +33,7 @@ export default function DashboardScreen() {
   }
 
   const isCoach = user?.userType === "coach";
+  const firstName = getFirstName(profile?.first_name, user?.name, isCoach ? "Coach" : "Athlete");
 
   return (
     <ScrollView
@@ -52,22 +49,27 @@ export default function DashboardScreen() {
     >
       <View style={styles.topBar}>
         <View>
-          <Text style={[styles.greeting, { color: colors.mutedForeground }]}>
-            {isCoach ? "Espace Coach" : "Good morning"}
-          </Text>
+          {isCoach ? (
+            <Text style={[styles.greeting, { color: colors.mutedForeground }]}>Espace Coach</Text>
+          ) : null}
           {isCoach ? (
             <View style={styles.coachNameRow}>
               <View style={styles.coachNameIcon}>
                 <Feather name="zap" size={16} color="#FF6A00" />
               </View>
               <Text style={[styles.userName, { color: colors.foreground }]}>
-                {user?.name?.split(" ")[0] ?? "Coach"}
+                {firstName}
               </Text>
             </View>
           ) : (
-            <Text style={[styles.userName, { color: colors.foreground }]}>
-              {user?.name?.split(" ")[0] ?? "Athlete"} 👋
-            </Text>
+            <View style={styles.athleteNameRow}>
+              <View style={styles.athleteNameIcon}>
+                <Feather name="activity" size={16} color="#FF6A00" />
+              </View>
+              <Text style={[styles.userName, { color: colors.foreground }]}>
+                {firstName}
+              </Text>
+            </View>
           )}
         </View>
         <Pressable style={[styles.notifBtn, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -76,13 +78,23 @@ export default function DashboardScreen() {
         </Pressable>
       </View>
 
-      {isCoach ? <CoachDashboard /> : <ClientDashboard colors={colors} />}
+      {isCoach ? <CoachDashboard /> : <ClientDashboard />}
     </ScrollView>
   );
 }
 
 function safeText(value: string | null | undefined): string {
   return typeof value === "string" ? value : "";
+}
+
+function getFirstName(profileFirstName: string | null | undefined, userName: string | null | undefined, fallback: string): string {
+  const fromProfile = safeText(profileFirstName).trim();
+  if (fromProfile) return fromProfile;
+
+  const fromUser = safeText(userName).trim();
+  if (fromUser && !fromUser.includes("@")) return fromUser.split(" ")[0] ?? fallback;
+
+  return fallback;
 }
 
 function getClientName(client: Client | null | undefined): string {
@@ -198,8 +210,8 @@ function KpiCard({ icon, value, label, helper }: { icon: keyof typeof Feather.gl
 
 function CoachDashboard() {
   const { analytics, clients, seances, isLoading, error, refetch } = useDashboard();
-  const { user } = useAuth();
-  const firstName = user?.name?.split(" ")[0] ?? "Coach";
+  const { user, profile } = useAuth();
+  const firstName = getFirstName(profile?.first_name, user?.name, "Coach");
   const todaySeances = seances.filter(isTodaySeance);
   const visibleTodaySeances = todaySeances.slice(0, 4);
   const notifications = analytics?.notifications ?? [];
@@ -326,67 +338,197 @@ function CoachDashboard() {
   );
 }
 
-function ClientDashboard({ colors }: { colors: ReturnType<typeof useColors> }) {
+function getProgrammeTitle(programme: Programme | null | undefined): string {
+  return safeText(programme?.title) || safeText(programme?.name) || "Programme ATHLO";
+}
+
+function getProgrammeProgress(programme: Programme | null | undefined, dashboardStats: AthleteDashboardStats | null): number {
+  const value = programme?.progress ?? programme?.completion_percentage ?? programme?.completed_percentage ?? dashboardStats?.programme_progress ?? 0;
+  return typeof value === "number" ? Math.min(Math.max(Math.round(value), 0), 100) : 0;
+}
+
+function getCurrentProgramme(programmes: Programme[]): Programme | null {
+  return programmes.find((programme) => programme.is_current || safeText(programme.status).toLowerCase() === "active") ?? programmes[0] ?? null;
+}
+
+function getUpcomingSeances(seances: Seance[]): Seance[] {
+  const now = new Date();
+  const limit = new Date();
+  limit.setDate(limit.getDate() + 7);
+
+  return seances
+    .filter((seance) => {
+      const dateValue = safeText(seance.starts_at) || safeText(seance.start_time) || safeText(seance.date);
+      if (!dateValue) return false;
+      const date = new Date(dateValue);
+      if (Number.isNaN(date.getTime())) return true;
+      return date >= now && date <= limit;
+    })
+    .sort((first, second) => {
+      const firstDate = new Date(safeText(first.starts_at) || safeText(first.start_time) || safeText(first.date)).getTime();
+      const secondDate = new Date(safeText(second.starts_at) || safeText(second.start_time) || safeText(second.date)).getTime();
+      return (Number.isNaN(firstDate) ? 0 : firstDate) - (Number.isNaN(secondDate) ? 0 : secondDate);
+    });
+}
+
+function getSeanceDateLabel(seance: Seance): string {
+  const dateValue = safeText(seance.starts_at) || safeText(seance.start_time) || safeText(seance.date);
+  if (!dateValue) return "À planifier";
+  const date = new Date(dateValue);
+  if (Number.isNaN(date.getTime())) return dateValue;
+  return new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(date);
+}
+
+function getAthleteMetric(dashboardStats: AthleteDashboardStats | null, stats: AthleteStats | null, keys: Array<keyof AthleteDashboardStats | keyof AthleteStats>): number | null {
+  for (const key of keys) {
+    const dashboardValue = dashboardStats?.[key as keyof AthleteDashboardStats];
+    if (typeof dashboardValue === "number") return dashboardValue;
+    const statsValue = stats?.[key as keyof AthleteStats];
+    if (typeof statsValue === "number") return statsValue;
+  }
+  return null;
+}
+
+function AthleteSkeleton() {
   return (
     <>
-      <AthloCard glow style={styles.heroBanner} padding={0}>
+      <View style={styles.athleteSkeletonHero} />
+      <View style={styles.athleteSkeletonCard} />
+      <View style={styles.athleteStatsGrid}>
+        <View style={styles.athleteSkeletonMini} />
+        <View style={styles.athleteSkeletonMini} />
+        <View style={styles.athleteSkeletonMini} />
+        <View style={styles.athleteSkeletonMini} />
+      </View>
+    </>
+  );
+}
+
+function AthleteStatCard({ icon, value, label }: { icon: keyof typeof Feather.glyphMap; value: string; label: string }) {
+  return (
+    <View style={styles.athleteStatCard}>
+      <Feather name={icon} size={20} color="#FF6A00" />
+      <Text style={styles.athleteStatValue}>{value}</Text>
+      <Text style={styles.athleteStatLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function ClientDashboard() {
+  const { dashboardStats, stats, programmes, seances, isLoading, error, refetch } = useAthleteDashboard();
+  const { user, profile } = useAuth();
+  const firstName = getFirstName(profile?.first_name, user?.name, "Athlète");
+  const currentProgramme = getCurrentProgramme(programmes);
+  const programmeProgress = getProgrammeProgress(currentProgramme, dashboardStats);
+  const upcomingSeances = getUpcomingSeances(seances);
+  const nextSeance = upcomingSeances[0] ?? null;
+  const sessionsThisWeek = getAthleteMetric(dashboardStats, stats, ["sessions_this_week", "seances_this_week"]) ?? 0;
+  const calories = getAthleteMetric(dashboardStats, stats, ["calories", "calories_burned"]) ?? 0;
+  const weight = getAthleteMetric(dashboardStats, stats, ["current_weight", "weight"]);
+  const streak = getAthleteMetric(dashboardStats, stats, ["streak_days", "personal_records"]) ?? 0;
+
+  if (isLoading) {
+    return (
+      <>
+        <Text style={styles.athleteTitle}>Salut, {firstName} !</Text>
+        <AthleteSkeleton />
+      </>
+    );
+  }
+
+  if (error) {
+    return (
+      <>
+        <Text style={styles.athleteTitle}>Salut, {firstName} !</Text>
+        <ErrorCard message={error} onRetry={() => void refetch()} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <View style={styles.athleteTopHero}>
         <LinearGradient
-          colors={["#FF6A0020", "#1A1A22"]}
-          style={styles.heroBg}
+          colors={["rgba(255,106,0,0.28)", "rgba(19,19,23,1)", "rgba(11,11,15,1)"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
+          style={styles.athleteTopHeroGradient}
         >
-          <View style={styles.heroContent}>
-            <View>
-              <Text style={[styles.heroLabel, { color: colors.primary }]}>Today's Workout</Text>
-              <Text style={[styles.heroValue, { color: colors.foreground }]}>Upper Body Power</Text>
-              <Text style={[styles.heroSub, { color: colors.mutedForeground }]}>
-                Day 24 • 55 min • 5 exercises
-              </Text>
+          <View style={styles.athleteGlowOne} />
+          <View style={styles.athleteGlowTwo} />
+          <View style={styles.athleteHeroTopRow}>
+            <View style={styles.athleteModeBadge}>
+              <View style={styles.athleteModeDot} />
+              <Text style={styles.athleteModeText}>Athlete Mode</Text>
             </View>
-            <Pressable style={[styles.startBtn, { backgroundColor: colors.primary }]}>
-              <Feather name="play" size={20} color="#FFF" />
-            </Pressable>
+            <View style={styles.athleteEnergyIcon}>
+              <Feather name="zap" size={18} color="#FF6A00" />
+            </View>
           </View>
+
+          <Text style={styles.athleteHeroDate}>{getTodayLabel()}</Text>
+          <Text style={styles.athleteTopTitle}>Salut, {firstName}</Text>
+          <Text style={styles.athleteTopSubtitle}>
+            {nextSeance ? "Prêt pour ta prochaine séance ?" : "Garde le rythme, la suite arrive."}
+          </Text>
         </LinearGradient>
-      </AthloCard>
-
-      <View style={styles.statsGrid}>
-        <StatWidget label="Week Streak" value="12" icon="zap" accent trend="up" trendValue="+2" />
-        <StatWidget label="This Week" value="3/4" icon="check-circle" />
-      </View>
-      <View style={styles.statsGrid}>
-        <StatWidget label="Total Sessions" value="86" icon="activity" trend="up" trendValue="+6" />
-        <StatWidget label="PRs Set" value="14" icon="award" trend="up" trendValue="+1" />
       </View>
 
-      <SectionHeader title="My Plan" action="View full" />
-      <AthloCard style={{ marginBottom: 12 }}>
-        <View style={styles.planHeader}>
-          <Text style={[styles.planTitle, { color: colors.foreground }]}>12-Week Strength Foundation</Text>
-          <Text style={[styles.planWeek, { color: colors.primary }]}>Week 8/12</Text>
+      {nextSeance ? (
+        <View style={styles.athleteHeroCard}>
+          <Text style={styles.athleteHeroDate}>{getSeanceDateLabel(nextSeance)}</Text>
+          <Text style={styles.athleteHeroTitle}>{getSeanceTitle(nextSeance)}</Text>
+          <Text style={styles.athleteHeroMeta}>{getDuration(nextSeance)} • {getProgrammeTitle(nextSeance.programme ?? currentProgramme)}</Text>
+          <Pressable style={styles.athleteStartButton}>
+            <Text style={styles.athleteStartText}>Démarrer</Text>
+          </Pressable>
         </View>
-        <Text style={[styles.planCoach, { color: colors.mutedForeground }]}>with Marcus Chen</Text>
-        <AthloProgressBar value={68} showPercent style={{ marginTop: 14 }} />
-      </AthloCard>
+      ) : (
+        <View style={styles.athleteEmptyHero}>
+          <Feather name="clock" size={30} color="#FF6A00" />
+          <Text style={styles.athleteEmptyTitle}>Ton coach prépare la suite...</Text>
+          <Text style={styles.athleteEmptyText}>Aucune prochaine séance disponible pour le moment.</Text>
+        </View>
+      )}
 
-      <SectionHeader title="Health Stats" />
-      <View style={styles.statsGrid}>
-        <AthloCard style={styles.healthCard} padding={16}>
-          <Feather name="heart" size={20} color="#EF4444" />
-          <Text style={[styles.healthVal, { color: colors.foreground }]}>72</Text>
-          <Text style={[styles.healthLabel, { color: colors.mutedForeground }]}>Resting HR</Text>
-        </AthloCard>
-        <AthloCard style={styles.healthCard} padding={16}>
-          <Feather name="zap" size={20} color={colors.primary} />
-          <Text style={[styles.healthVal, { color: colors.foreground }]}>2,840</Text>
-          <Text style={[styles.healthLabel, { color: colors.mutedForeground }]}>Calories</Text>
-        </AthloCard>
+      <View style={styles.programmeCard}>
+        <View style={styles.programmeHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.programmeLabel}>Programme actuel</Text>
+            <Text style={styles.programmeTitle}>{getProgrammeTitle(currentProgramme)}</Text>
+          </View>
+          <Text style={styles.programmePercent}>{programmeProgress}%</Text>
+        </View>
+        <View style={styles.programmeTrack}>
+          <View style={[styles.programmeFill, { width: `${programmeProgress}%` }]} />
+        </View>
       </View>
 
-      <SectionHeader title="Upcoming Sessions" action="View all" />
-      <SessionCard title="Upper Body Power" time="Today 7:00 AM" duration="55 min" type="Strength" />
-      <SessionCard title="Rest & Recovery" time="Tomorrow" duration="30 min" type="Recovery" />
+      <View style={styles.athleteStatsGrid}>
+        <AthleteStatCard icon="check-circle" value={`${sessionsThisWeek}`} label="Séances semaine" />
+        <AthleteStatCard icon="zap" value={`${calories}`} label="Calories" />
+        <AthleteStatCard icon="activity" value={weight === null ? "—" : `${weight} kg`} label="Poids" />
+        <AthleteStatCard icon="award" value={`${streak}`} label="Série / PR" />
+      </View>
+
+      <Text style={styles.athleteSectionTitle}>Séances à venir</Text>
+      {upcomingSeances.length === 0 ? (
+        <View style={styles.athleteEmptyHero}>
+          <Feather name="calendar" size={28} color="#FF6A00" />
+          <Text style={styles.athleteEmptyTitle}>Ton coach prépare la suite...</Text>
+          <Text style={styles.athleteEmptyText}>Aucune séance prévue dans les 7 prochains jours.</Text>
+        </View>
+      ) : (
+        upcomingSeances.slice(0, 5).map((seance) => (
+          <View key={String(seance.id)} style={styles.athleteSeanceRow}>
+            <View>
+              <Text style={styles.athleteSeanceTitle}>{getSeanceTitle(seance)}</Text>
+              <Text style={styles.athleteSeanceMeta}>{getSeanceDateLabel(seance)} • {getDuration(seance)}</Text>
+            </View>
+            <Feather name="chevron-right" size={20} color="#6B7280" />
+          </View>
+        ))
+      )}
     </>
   );
 }
@@ -408,6 +550,21 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   coachNameIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,106,0,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(255,106,0,0.20)",
+  },
+  athleteNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  athleteNameIcon: {
     width: 32,
     height: 32,
     borderRadius: 14,
@@ -750,6 +907,277 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   notificationText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", flex: 1 },
+  athleteTitle: {
+    color: "#FFFFFF",
+    fontSize: 30,
+    fontWeight: "900",
+    fontStyle: "italic",
+    marginBottom: 24,
+  },
+  athleteTopHero: {
+    borderRadius: 28,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255,106,0,0.22)",
+    marginBottom: 24,
+  },
+  athleteTopHeroGradient: {
+    minHeight: 178,
+    padding: 20,
+    position: "relative",
+  },
+  athleteGlowOne: {
+    position: "absolute",
+    top: -50,
+    right: -42,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: "rgba(255,106,0,0.18)",
+  },
+  athleteGlowTwo: {
+    position: "absolute",
+    bottom: -70,
+    left: -48,
+    width: 165,
+    height: 165,
+    borderRadius: 82,
+    backgroundColor: "rgba(255,255,255,0.04)",
+  },
+  athleteHeroTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 20,
+  },
+  athleteModeBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    alignSelf: "flex-start",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.10)",
+  },
+  athleteModeDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#FF6A00",
+  },
+  athleteModeText: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    fontWeight: "900",
+    textTransform: "uppercase",
+    letterSpacing: 1.5,
+  },
+  athleteEnergyIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.10)",
+  },
+  athleteTopTitle: {
+    color: "#FFFFFF",
+    fontSize: 30,
+    lineHeight: 34,
+    fontWeight: "900",
+    fontStyle: "italic",
+    marginBottom: 6,
+  },
+  athleteTopSubtitle: {
+    color: "#9CA3AF",
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "700",
+    maxWidth: 320,
+  },
+  athleteHeroStats: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 24,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    backgroundColor: "rgba(11,11,15,0.42)",
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  athleteHeroStat: { flex: 1 },
+  athleteHeroStatValue: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "900",
+    textAlign: "center",
+  },
+  athleteHeroStatLabel: {
+    color: "#9CA3AF",
+    fontSize: 10,
+    fontWeight: "900",
+    textTransform: "uppercase",
+    letterSpacing: 1.4,
+    marginTop: 4,
+    textAlign: "center",
+  },
+  athleteHeroDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  athleteHeroCard: {
+    backgroundColor: "#131317",
+    borderWidth: 1,
+    borderColor: "rgba(255,106,0,0.30)",
+    borderRadius: 24,
+    padding: 24,
+    marginBottom: 24,
+  },
+  athleteHeroDate: {
+    color: "#FF6A00",
+    fontSize: 12,
+    fontWeight: "900",
+    textTransform: "uppercase",
+    letterSpacing: 2,
+    marginBottom: 8,
+  },
+  athleteHeroTitle: {
+    color: "#FFFFFF",
+    fontSize: 24,
+    fontWeight: "900",
+    marginBottom: 12,
+  },
+  athleteHeroMeta: { color: "#9CA3AF", fontSize: 13, fontWeight: "700", marginBottom: 14 },
+  athleteStartButton: {
+    backgroundColor: "#FF6A00",
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: "center",
+    marginTop: 2,
+  },
+  athleteStartText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
+  programmeCard: {
+    backgroundColor: "#131317",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.05)",
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 24,
+  },
+  programmeHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  programmeLabel: {
+    color: "#6B7280",
+    fontSize: 10,
+    fontWeight: "900",
+    textTransform: "uppercase",
+    letterSpacing: 2,
+    marginBottom: 6,
+  },
+  programmeTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
+  programmePercent: { color: "#FF6A00", fontSize: 18, fontWeight: "900" },
+  programmeTrack: {
+    height: 8,
+    width: "100%",
+    backgroundColor: "rgba(255,255,255,0.10)",
+    borderRadius: 999,
+    marginTop: 16,
+    overflow: "hidden",
+  },
+  programmeFill: {
+    height: "100%",
+    backgroundColor: "#FF6A00",
+    borderRadius: 999,
+  },
+  athleteStatsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    marginBottom: 24,
+  },
+  athleteStatCard: {
+    width: "48%",
+    backgroundColor: "#131317",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.05)",
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 14,
+  },
+  athleteStatValue: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", marginTop: 10 },
+  athleteStatLabel: {
+    color: "#6B7280",
+    fontSize: 10,
+    textTransform: "uppercase",
+    letterSpacing: 1.8,
+    fontWeight: "900",
+    marginTop: 4,
+  },
+  athleteSectionTitle: {
+    color: "#6B7280",
+    fontSize: 10,
+    textTransform: "uppercase",
+    letterSpacing: 3,
+    fontWeight: "900",
+    marginBottom: 16,
+  },
+  athleteSeanceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#131317",
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.05)",
+    gap: 12,
+  },
+  athleteSeanceTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "900" },
+  athleteSeanceMeta: { color: "#6B7280", fontSize: 12, fontWeight: "700", marginTop: 4 },
+  athleteEmptyHero: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#131317",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.05)",
+    borderRadius: 24,
+    padding: 24,
+    marginBottom: 24,
+    gap: 8,
+  },
+  athleteEmptyTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "900", textAlign: "center" },
+  athleteEmptyText: { color: "#6B7280", fontSize: 13, fontWeight: "700", textAlign: "center", lineHeight: 18 },
+  athleteSkeletonHero: {
+    height: 182,
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderRadius: 24,
+    marginBottom: 24,
+  },
+  athleteSkeletonCard: {
+    height: 112,
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderRadius: 20,
+    marginBottom: 24,
+  },
+  athleteSkeletonMini: {
+    width: "48%",
+    height: 112,
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderRadius: 20,
+    marginBottom: 14,
+  },
   clientRow: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 10 },
   clientAvatar: {
     width: 44,

@@ -68,4 +68,38 @@ export interface Seance {
   status?: string | null;
   client?: Client | null;
   athlete?: Client | null;
+  programme?: Programme | null;
+}
+
+export interface AthleteDashboardStats {
+  sessions_this_week?: number | null;
+  seances_this_week?: number | null;
+  calories?: number | null;
+  calories_burned?: number | null;
+  current_weight?: number | null;
+  weight?: number | null;
+  streak_days?: number | null;
+  programme_progress?: number | null;
+}
+
+export interface AthleteStats {
+  sessions_total?: number | null;
+  sessions_this_week?: number | null;
+  calories?: number | null;
+  calories_burned?: number | null;
+  current_weight?: number | null;
+  weight?: number | null;
+  personal_records?: number | null;
+}
+
+export interface Programme {
+  id: string | number;
+  title?: string | null;
+  name?: string | null;
+  coach_name?: string | null;
+  progress?: number | null;
+  completion_percentage?: number | null;
+  completed_percentage?: number | null;
+  is_current?: boolean | null;
+  status?: string | null;
 }
