@@ -67,12 +67,11 @@ pnpm add -Dw @rollup/rollup-win32-x64-msvc lightningcss-win32-x64-msvc @tailwind
 
 ## Lancer Le Frontend Seulement
 
-Depuis la racine:
+Depuis la racine du projet, en PowerShell:
 
 ```powershell
-cd artifacts\mobile
 $env:EXPO_PUBLIC_API_URL="http://localhost:8000"
-pnpm exec expo start --web --localhost --port 8081
+pnpm --dir artifacts/mobile exec expo start --web --localhost --port 8081
 ```
 
 Puis ouvrir:
@@ -92,9 +91,7 @@ C:\Users\youne\Desktop\archiweb_2026_projets_gr06_back
 Commande:
 
 ```powershell
-cd C:\Users\youne\Desktop\archiweb_2026_projets_gr06_back
-.\venv\Scripts\activate
-python manage.py runserver 8000
+C:\Users\youne\Desktop\archiweb_2026_projets_gr06_back\venv\Scripts\python.exe C:\Users\youne\Desktop\archiweb_2026_projets_gr06_back\manage.py runserver 8000
 ```
 
 Le frontend appelle ensuite:
@@ -129,7 +126,10 @@ Le frontend utilise les endpoints Django suivants:
 ```txt
 POST /api/auth/login/
 POST /api/auth/register/
+POST /api/auth/token/refresh/
 ```
+
+Le client `artifacts/mobile/lib/api.ts` ajoute automatiquement `Authorization: Bearer <access>` aux requetes authentifiees et tente un refresh via `/api/auth/token/refresh/` lorsqu'une reponse `401` est renvoyee.
 
 La session est stockee dans AsyncStorage avec:
 
@@ -172,6 +172,12 @@ Depuis `artifacts/mobile`:
 
 ```powershell
 pnpm exec expo start --web --localhost --port 8081
+```
+
+Depuis la racine, sans changer de dossier:
+
+```powershell
+pnpm --dir artifacts/mobile exec expo start --web --localhost --port 8081
 ```
 
 ## Etat Actuel

@@ -17,6 +17,10 @@ import { AthloButton } from "@/components/ui/AthloButton";
 import { useAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Something went wrong";
+}
+
 export default function SignupScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -37,8 +41,8 @@ export default function SignupScreen() {
     try {
       await signup(name, email, password);
       router.replace("/(auth)/onboarding");
-    } catch {
-      setError("Something went wrong");
+    } catch (error) {
+      setError(getErrorMessage(error));
     } finally {
       setLoading(false);
     }

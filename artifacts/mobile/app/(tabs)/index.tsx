@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import React from "react";
+import React, { useEffect } from "react";
 import {
   Platform,
   Pressable,
@@ -25,8 +25,13 @@ export default function DashboardScreen() {
   const insets = useSafeAreaInsets();
   const { user, isAuthenticated } = useAuth();
 
+  useEffect(() => {
+    if (!isAuthenticated) {
+      router.replace("/(auth)/login");
+    }
+  }, [isAuthenticated]);
+
   if (!isAuthenticated) {
-    router.replace("/(auth)/login");
     return null;
   }
 

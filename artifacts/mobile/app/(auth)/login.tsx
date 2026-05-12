@@ -17,6 +17,10 @@ import { AthloButton } from "@/components/ui/AthloButton";
 import { useAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Unable to sign in";
+}
+
 export default function LoginScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -37,8 +41,8 @@ export default function LoginScreen() {
     try {
       await login(email, password);
       router.replace("/(tabs)");
-    } catch {
-      setError("Invalid credentials");
+    } catch (error) {
+      setError(getErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -137,11 +141,6 @@ export default function LoginScreen() {
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
             </View>
 
-            <View style={styles.hint}>
-              <Text style={[styles.hintText, { color: colors.mutedForeground }]}>
-                Tip: use "coach@" in email for Coach view
-              </Text>
-            </View>
           </View>
 
           <View style={styles.footer}>
