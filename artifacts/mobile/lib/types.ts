@@ -60,15 +60,58 @@ export interface Seance {
   id: string | number;
   title?: string | null;
   name?: string | null;
+  titre?: string | null;
   starts_at?: string | null;
   start_time?: string | null;
+  start?: string | null;
   date?: string | null;
+  jour_prevu?: string | null;
+  heure_debut?: string | null;
+  heure_fin?: string | null;
   duration_minutes?: number | null;
   duration?: string | null;
   status?: string | null;
+  est_completee?: boolean | null;
+  est_collective?: boolean | null;
+  nombre_inscrits?: number | null;
+  places_restantes?: number | null;
+  est_inscrit?: boolean | null;
+  mon_statut?: string | null;
+  participants?: Array<{
+    id: string | number;
+    client_id?: string | number | null;
+    client_name?: string | null;
+    statut?: string | null;
+  }>;
   client?: Client | null;
   athlete?: Client | null;
+  client_name?: string | null;
+  coach?: Client | null;
+  coach_name?: string | null;
   programme?: Programme | null;
+}
+
+export interface SeanceDetail extends Seance {
+  description?: string | null;
+  location?: string | null;
+  exercices?: Exercice[];
+  exercises?: Exercice[];
+}
+
+export interface Indisponibilite {
+  id: string | number;
+  title?: string | null;
+  titre?: string | null;
+  reason?: string | null;
+  starts_at?: string | null;
+  start_time?: string | null;
+  ends_at?: string | null;
+  end_time?: string | null;
+  date?: string | null;
+  jour_prevu?: string | null;
+  heure_debut?: string | null;
+  heure_fin?: string | null;
+  est_conge?: boolean | null;
 }
 
 export interface AthleteDashboardStats {
