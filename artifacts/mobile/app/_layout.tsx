@@ -1,7 +1,6 @@
 import "../global.css";
 
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
-import { StripeProvider } from "@stripe/stripe-react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
@@ -9,6 +8,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
+import { StripeWrapper } from "@/components/StripeWrapper";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -82,13 +82,13 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <BottomSheetModalProvider>
-        <StripeProvider publishableKey={process.env.EXPO_PUBLIC_STRIPE_KEY ?? ""}>
+        <StripeWrapper>
           <CartProvider>
             <AuthProvider>
               <RootNavigator />
             </AuthProvider>
           </CartProvider>
-        </StripeProvider>
+        </StripeWrapper>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
   );

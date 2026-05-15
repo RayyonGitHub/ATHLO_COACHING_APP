@@ -43,8 +43,20 @@
           "imageWidth": 200
         }
       ],
-      "@stripe/stripe-react-native",
-      "expo-sharing"
+      [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "",
+          "enableGooglePay": false
+        }
+      ],
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permettre à ATHLO d'accéder à votre galerie pour ajouter des images produits."
+        }
+      ]
     ]
   }
 }

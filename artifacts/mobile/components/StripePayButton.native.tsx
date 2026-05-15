@@ -1,0 +1,109 @@
+import { useStripe } from "@stripe/stripe-react-native";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, Pressable, Text } from "react-native";
+
+import { createPaymentIntent } from "@/lib/shop-api";
+import type { CartItem } from "@/lib/types";
+
+interface DeliveryInfo {
+  nom: string;
+  adresse: string;
+  ville: string;
+  codePostal: string;
+  telephone?: string;
+}
+
+interface Props {
+  cart: CartItem[];
+  cartTotal: number;
+  deliveryInfo: DeliveryInfo;
+  disabled: boolean;
+  clearCart: () => void;
+  onSuccess: () => void;
+  onError: (msg: string) => void;
+}
+
+export function StripePayButton({
+  cart,
+  cartTotal,
+  deliveryInfo,
+  disabled,
+  clearCart,
+  onSuccess,
+  onError,
+}: Props) {
+  const { initPaymentSheet, presentPaymentSheet } = useStripe();
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handlePay = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const { clientSecret } = await createPaymentIntent(cart);
+
+      const { error: initError } = await initPaymentSheet({
+        paymentIntentClientSecret: clientSecret,
+        merchantDisplayName: "ATHLO",
+        defaultBillingDetails: {
+          name: deliveryInfo.nom,
+          phone: deliveryInfo.telephone || undefined,
+          address: {
+            line1: deliveryInfo.adresse,
+            city: deliveryInfo.ville,
+            postalCode: deliveryInfo.codePostal,
+            country: "FR",
+          },
+        },
+        returnURL: "athlo://stripe-return",
+      });
+
+      if (initError) {
+        onError(initError.message);
+        return;
+      }
+
+      const { error: presentError } = await presentPaymentSheet();
+
+      if (presentError) {
+        if (presentError.code !== "Canceled") {
+          onError(presentError.message);
+        }
+        return;
+      }
+
+      clearCart();
+      onSuccess();
+    } catch (err) {
+      onError(
+        (err as { message?: string })?.message ?? "Paiement impossible."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [
+    cart,
+    deliveryInfo,
+    initPaymentSheet,
+    presentPaymentSheet,
+    clearCart,
+    onSuccess,
+    onError,
+  ]);
+
+  return (
+    <Pressable
+      onPress={() => void handlePay()}
+      disabled={disabled || isLoading}
+      className={`bg-primary rounded-xl py-4 items-center ${
+        disabled || isLoading ? "opacity-60" : ""
+      }`}
+    >
+      {isLoading ? (
+        <ActivityIndicator color="#fff" />
+      ) : (
+        <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
+          PAYER {cartTotal.toFixed(2)}€
+        </Text>
+      )}
+    </Pressable>
+  );
+}

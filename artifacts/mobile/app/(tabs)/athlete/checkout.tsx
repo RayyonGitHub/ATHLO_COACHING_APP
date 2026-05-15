@@ -1,8 +1,6 @@
-import { useStripe } from "@stripe/stripe-react-native";
 import { router } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useState } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,87 +11,25 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { StripePayButton } from "@/components/StripePayButton";
 import { useCart } from "@/context/CartContext";
-import { createPaymentIntent } from "@/lib/shop-api";
 
 export default function CheckoutScreen() {
   const { cart, cartTotal, clearCart } = useCart();
-  const { initPaymentSheet, presentPaymentSheet } = useStripe();
 
   const [nom, setNom] = useState("");
   const [adresse, setAdresse] = useState("");
   const [ville, setVille] = useState("");
   const [codePostal, setCodePostal] = useState("");
   const [telephone, setTelephone] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handlePay = useCallback(async () => {
-    if (!nom.trim() || !adresse.trim() || !ville.trim() || !codePostal.trim()) {
-      setError("Veuillez remplir tous les champs obligatoires.");
-      return;
-    }
-    if (cart.length === 0) {
-      setError("Votre panier est vide.");
-      return;
-    }
-
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      const { clientSecret } = await createPaymentIntent(cart);
-
-      const { error: initError } = await initPaymentSheet({
-        paymentIntentClientSecret: clientSecret,
-        merchantDisplayName: "ATHLO",
-        defaultBillingDetails: {
-          name: nom.trim(),
-          phone: telephone.trim() || undefined,
-          address: {
-            line1: adresse.trim(),
-            city: ville.trim(),
-            postalCode: codePostal.trim(),
-            country: "FR",
-          },
-        },
-        returnURL: "athlo://stripe-return",
-      });
-
-      if (initError) {
-        setError(initError.message);
-        return;
-      }
-
-      const { error: presentError } = await presentPaymentSheet();
-
-      if (presentError) {
-        if (presentError.code !== "Canceled") {
-          setError(presentError.message);
-        }
-        return;
-      }
-
-      clearCart();
-      router.replace("/(tabs)/athlete/invoices" as never);
-    } catch (err) {
-      setError(
-        (err as { message?: string })?.message ?? "Paiement impossible."
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, [
-    nom,
-    adresse,
-    ville,
-    codePostal,
-    telephone,
-    cart,
-    initPaymentSheet,
-    presentPaymentSheet,
-    clearCart,
-  ]);
+  const isFormValid =
+    nom.trim() !== "" &&
+    adresse.trim() !== "" &&
+    ville.trim() !== "" &&
+    codePostal.trim() !== "" &&
+    cart.length > 0;
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -105,7 +41,11 @@ export default function CheckoutScreen() {
           <View className="px-6 pt-6 pb-8">
             {/* Header */}
             <View className="flex-row items-center mb-6">
-              <Pressable onPress={() => router.back()} hitSlop={12} className="mr-4">
+              <Pressable
+                onPress={() => router.back()}
+                hitSlop={12}
+                className="mr-4"
+              >
                 <Text className="text-primary text-2xl">←</Text>
               </Pressable>
               <Text className="text-white font-black italic uppercase tracking-tighter text-2xl">
@@ -181,7 +121,7 @@ export default function CheckoutScreen() {
               />
             </View>
 
-            {/* Récapitulatif commande */}
+            {/* Récapitulatif */}
             <View className="bg-card border border-border rounded-2xl p-4 mb-6">
               <Text className="text-white font-black italic uppercase tracking-tighter text-sm mb-3">
                 RÉCAPITULATIF
@@ -210,21 +150,21 @@ export default function CheckoutScreen() {
               </View>
             </View>
 
-            <Pressable
-              onPress={() => void handlePay()}
-              disabled={isLoading}
-              className={`bg-primary rounded-xl py-4 items-center ${
-                isLoading ? "opacity-60" : ""
-              }`}
-            >
-              {isLoading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-                  PAYER {cartTotal.toFixed(2)}€
-                </Text>
-              )}
-            </Pressable>
+            {!isFormValid && (
+              <Text className="text-gray-500 text-xs text-center mb-3">
+                Remplissez tous les champs obligatoires pour continuer
+              </Text>
+            )}
+
+            <StripePayButton
+              cart={cart}
+              cartTotal={cartTotal}
+              deliveryInfo={{ nom, adresse, ville, codePostal, telephone }}
+              disabled={!isFormValid}
+              clearCart={clearCart}
+              onSuccess={() => router.replace("/(tabs)/athlete/invoices" as never)}
+              onError={(msg: string) => setError(msg)}
+            />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
