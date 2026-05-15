@@ -1,0 +1,445 @@
+import { router } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  Image,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { NotificationBell } from "@/components/NotificationBell";
+import { useAuth } from "@/context/AuthContext";
+import { useAthleteDashboard } from "@/hooks/useAthleteDashboard";
+import { useAthleteNotifications } from "@/hooks/useNotifications";
+import { marquerSeanceRatee } from "@/lib/athlete-api";
+import type { AthleteProfile, SeanceDetail, StatsSemaine } from "@/lib/types";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function parseMinutes(t: string): number {
+  const [h, m] = t.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
+function daysUntil(dateStr: string): number {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const target = new Date(dateStr + "T00:00:00");
+  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
+}
+
+function formatDate(dateStr: string): string {
+  const d = new Date(dateStr + "T00:00:00");
+  return d.toLocaleDateString("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+}
+
+interface SessionStatus {
+  isToday: boolean;
+  canStart: boolean;
+  isMissed: boolean;
+}
+
+function checkSessionStatus(seance: SeanceDetail, now: Date): SessionStatus {
+  const todayStr = now.toISOString().split("T")[0];
+  const isToday = seance.jour_prevu === todayStr;
+
+  if (!isToday) return { isToday: false, canStart: false, isMissed: false };
+
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const startMinutes = seance.heure_debut ? parseMinutes(seance.heure_debut) : null;
+  const endMinutes = seance.heure_fin ? parseMinutes(seance.heure_fin) : null;
+
+  const isMissed = endMinutes !== null && nowMinutes > endMinutes;
+  const canStart = startMinutes !== null && nowMinutes >= startMinutes && !isMissed;
+
+  return { isToday, canStart, isMissed };
+}
+
+// ---------------------------------------------------------------------------
+// Skeleton
+// ---------------------------------------------------------------------------
+
+function Skeleton({ h, w, className }: { h: number; w?: number | `${number}%`; className?: string }) {
+  const anim = useRef(new Animated.Value(0.4)).current;
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, { toValue: 1, duration: 800, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0.4, duration: 800, useNativeDriver: true }),
+      ])
+    ).start();
+  }, [anim]);
+  return (
+    <Animated.View
+      style={{ width: w ?? "100%", height: h, borderRadius: 10, backgroundColor: "#2D2D2D", opacity: anim }}
+      className={className}
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SessionHeroCard
+// ---------------------------------------------------------------------------
+
+function SessionHeroCard({
+  seance,
+  now,
+  onMissed,
+}: {
+  seance: SeanceDetail | null;
+  now: Date;
+  onMissed: (id: number) => void;
+}) {
+  if (!seance) {
+    return (
+      <View className="bg-card border border-border rounded-2xl p-6 items-center mb-4">
+        <Text className="text-4xl mb-3">🏋️</Text>
+        <Text className="text-white font-semibold">Aucune séance planifiée</Text>
+        <Text className="text-gray-500 text-xs mt-1 text-center">
+          Votre prochain entraînement apparaîtra ici
+        </Text>
+      </View>
+    );
+  }
+
+  const { isToday, canStart, isMissed } = checkSessionStatus(seance, now);
+  const days = daysUntil(seance.jour_prevu);
+
+  const borderColor = canStart ? "#FF6B00" : isMissed ? "#6B7280" : "#6366F1";
+
+  return (
+    <View
+      className="bg-card rounded-2xl p-5 border border-border mb-4"
+      style={{ borderLeftWidth: 3, borderLeftColor: borderColor }}
+    >
+      {/* Badge statut */}
+      <View className="flex-row items-center mb-3">
+        {canStart && (
+          <View className="bg-primary/20 border border-primary/40 rounded-full px-3 py-0.5 mr-2">
+            <Text className="text-primary text-xs font-bold uppercase">Maintenant</Text>
+          </View>
+        )}
+        {isMissed && (
+          <View className="bg-gray-800 border border-gray-600 rounded-full px-3 py-0.5 mr-2">
+            <Text className="text-gray-400 text-xs font-bold uppercase">Passée</Text>
+          </View>
+        )}
+        {!isToday && days > 0 && (
+          <View className="bg-indigo-900/30 border border-indigo-700/40 rounded-full px-3 py-0.5 mr-2">
+            <Text className="text-indigo-400 text-xs font-bold uppercase">
+              Dans {days} jour{days > 1 ? "s" : ""}
+            </Text>
+          </View>
+        )}
+        {!isToday && days < 0 && (
+          <View className="bg-gray-800 border border-gray-600 rounded-full px-3 py-0.5 mr-2">
+            <Text className="text-gray-400 text-xs font-bold uppercase">Passée</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Titre + programme */}
+      <Text className="text-white font-black italic uppercase tracking-tighter text-xl mb-1">
+        {seance.titre}
+      </Text>
+      {seance.programme_titre && (
+        <Text className="text-gray-500 text-xs mb-3">{seance.programme_titre}</Text>
+      )}
+
+      {/* Date + horaires */}
+      <View className="flex-row items-center gap-4 mb-4">
+        <View className="flex-row items-center">
+          <Text className="text-gray-500 text-xs mr-1">📅</Text>
+          <Text className="text-gray-400 text-xs capitalize">{formatDate(seance.jour_prevu)}</Text>
+        </View>
+        {(seance.heure_debut || seance.heure_fin) && (
+          <View className="flex-row items-center">
+            <Text className="text-gray-500 text-xs mr-1">🕐</Text>
+            <Text className="text-gray-400 text-xs">
+              {seance.heure_debut ?? "?"} – {seance.heure_fin ?? "?"}
+            </Text>
+          </View>
+        )}
+      </View>
+
+      {/* CTA */}
+      {canStart && (
+        <Pressable
+          onPress={() => router.push(`/(tabs)/athlete/workout/${seance.id}` as never)}
+          className="bg-primary rounded-xl py-3.5 items-center"
+        >
+          <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
+            COMMENCER LA SÉANCE
+          </Text>
+        </Pressable>
+      )}
+
+      {isMissed && (
+        <Pressable
+          onPress={() => onMissed(seance.id)}
+          className="bg-card-alt border border-border rounded-xl py-3.5 items-center"
+        >
+          <Text className="text-gray-400 font-semibold text-sm">
+            Marquer comme ratée
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// DailyGoalsWidget
+// ---------------------------------------------------------------------------
+
+function ProgressBar({ value, max, color }: { value: number; max: number; color: string }) {
+  const pct = max > 0 ? Math.min(value / max, 1) : 0;
+  return (
+    <View className="h-2 bg-[#2D2D2D] rounded-full overflow-hidden">
+      <View style={{ width: `${pct * 100}%`, height: "100%", backgroundColor: color, borderRadius: 9999 }} />
+    </View>
+  );
+}
+
+function DailyGoalsWidget({ stats }: { stats: StatsSemaine }) {
+  const goals = [
+    {
+      label: "Séances cette semaine",
+      value: stats.seances_faites,
+      max: stats.seances_total || 4,
+      color: "#FF6B00",
+      unit: `${stats.seances_faites}/${stats.seances_total || 4}`,
+    },
+    {
+      label: "Volume hebdo",
+      value: stats.volume_total,
+      max: 10000,
+      color: "#6366F1",
+      unit: `${stats.volume_total} kg`,
+    },
+    {
+      label: "Streak actif",
+      value: stats.streak,
+      max: 7,
+      color: "#22C55E",
+      unit: `${stats.streak} jour${stats.streak > 1 ? "s" : ""}`,
+    },
+  ];
+
+  return (
+    <View className="bg-card border border-border rounded-2xl p-4 mb-4">
+      <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-4">
+        OBJECTIFS DU JOUR
+      </Text>
+      {goals.map((g) => (
+        <View key={g.label} className="mb-3">
+          <View className="flex-row justify-between items-baseline mb-1.5">
+            <Text className="text-gray-400 text-xs">{g.label}</Text>
+            <Text className="text-white text-xs font-semibold">{g.unit}</Text>
+          </View>
+          <ProgressBar value={g.value} max={g.max} color={g.color} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// HealthStatsWidget
+// ---------------------------------------------------------------------------
+
+function HealthStatsWidget({ stats }: { stats: StatsSemaine }) {
+  const items = [
+    { icon: "🏋️", label: "Séances", value: `${stats.seances_faites}/${stats.seances_total || "—"}`, color: "#FF6B00" },
+    { icon: "🔥", label: "Streak", value: `${stats.streak}j`, color: "#F59E0B" },
+    { icon: "📦", label: "Volume", value: `${stats.volume_total}kg`, color: "#6366F1" },
+  ];
+
+  return (
+    <View className="bg-card border border-border rounded-2xl p-4 mb-4">
+      <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-4">
+        STATS DE LA SEMAINE
+      </Text>
+      <View className="flex-row gap-3">
+        {items.map((item) => (
+          <View
+            key={item.label}
+            className="flex-1 bg-[#2D2D2D] rounded-xl p-3 items-center"
+            style={{ borderTopWidth: 2, borderTopColor: item.color }}
+          >
+            <Text style={{ fontSize: 22 }}>{item.icon}</Text>
+            <Text className="text-white font-black text-lg mt-1">{item.value}</Text>
+            <Text className="text-gray-500 text-xs mt-0.5">{item.label}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main dashboard
+// ---------------------------------------------------------------------------
+
+export default function AthleteDashboard() {
+  const { user, profile } = useAuth();
+  const athlete = profile as AthleteProfile | null;
+  const { stats, seances, isLoading, error, refetch } = useAthleteDashboard();
+  const { unreadCount: notifCount } = useAthleteNotifications();
+
+  // Clock — updates every 10s
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 10_000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Mark session as missed
+  const [markingMissed, setMarkingMissed] = useState(false);
+  const handleMissed = useCallback(async (id: number) => {
+    setMarkingMissed(true);
+    try {
+      await marquerSeanceRatee(id);
+      refetch();
+    } catch {
+      // ignore — no alert, just silent fail
+    } finally {
+      setMarkingMissed(false);
+    }
+  }, [refetch]);
+
+  const firstName = athlete?.prenom?.trim() || user?.name?.split(" ")[0] || "ATHLÈTE";
+  const isProfileIncomplete = !athlete?.prenom?.trim() || !athlete?.nom?.trim();
+
+  const timeStr = now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+  // Find prochaine séance: from stats first, else first upcoming from seances list
+  const prochaineSeance =
+    stats?.prochaine_seance ??
+    seances
+      .filter((s) => s.jour_prevu >= now.toISOString().split("T")[0])
+      .sort((a, b) => a.jour_prevu.localeCompare(b.jour_prevu))[0] ??
+    null;
+
+  const defaultStats: StatsSemaine = {
+    seances_faites: 0,
+    seances_total: 4,
+    streak: 0,
+    volume_total: 0,
+  };
+
+  return (
+    <SafeAreaView className="flex-1 bg-background">
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isLoading}
+            onRefresh={refetch}
+            tintColor="#FF6B00"
+            colors={["#FF6B00"]}
+          />
+        }
+      >
+        <View className="px-6 pt-6 pb-8">
+          {/* Header */}
+          <View className="flex-row items-center justify-between mb-1">
+            <Text className="text-white font-black italic uppercase tracking-tighter text-3xl flex-1">
+              BONJOUR {firstName.toUpperCase()} 👋
+            </Text>
+            <View className="flex-row items-center gap-3">
+              <NotificationBell count={notifCount} target="/(tabs)/athlete/notifications" />
+              <Image
+                source={require("../../../assets/logo.png")}
+                style={{ width: 36, height: 36 }}
+                resizeMode="contain"
+              />
+            </View>
+          </View>
+          <Text className="text-gray-400 mt-1 mb-6">{timeStr}</Text>
+
+          {/* Profil incomplet */}
+          {isProfileIncomplete && (
+            <Pressable
+              onPress={() => router.push("/(tabs)/athlete/settings")}
+              className="flex-row items-center bg-primary/15 border border-primary/40 rounded-2xl px-4 py-3 mb-6"
+            >
+              <View className="flex-1">
+                <Text className="text-primary font-black italic uppercase tracking-tighter text-sm">
+                  COMPLÉTEZ VOTRE PROFIL
+                </Text>
+                <Text className="text-primary/70 text-xs mt-0.5">
+                  Renseignez vos informations pour personnaliser votre expérience
+                </Text>
+              </View>
+              <Text className="text-primary text-lg ml-2">→</Text>
+            </Pressable>
+          )}
+
+          {/* Erreur */}
+          {error && !isLoading && (
+            <View className="bg-card border border-border rounded-2xl p-5 items-center mb-4">
+              <Text className="text-white font-semibold mb-1">Impossible de charger</Text>
+              <Text className="text-gray-500 text-xs text-center mb-4">{error}</Text>
+              <Pressable onPress={refetch} className="bg-primary rounded-xl px-6 py-2">
+                <Text className="text-white font-black text-xs uppercase">Réessayer</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {/* Prochaine séance */}
+          <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
+            PROCHAINE SÉANCE
+          </Text>
+          {isLoading ? (
+            <>
+              <Skeleton h={160} className="mb-4" />
+            </>
+          ) : markingMissed ? (
+            <View className="bg-card border border-border rounded-2xl p-6 items-center mb-4">
+              <ActivityIndicator color="#FF6B00" />
+              <Text className="text-gray-400 text-xs mt-2">Mise à jour…</Text>
+            </View>
+          ) : (
+            <SessionHeroCard
+              seance={prochaineSeance ?? null}
+              now={now}
+              onMissed={handleMissed}
+            />
+          )}
+
+          {/* Objectifs */}
+          <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
+            OBJECTIFS
+          </Text>
+          {isLoading ? (
+            <Skeleton h={140} className="mb-4" />
+          ) : (
+            <DailyGoalsWidget stats={stats?.stats_semaine ?? defaultStats} />
+          )}
+
+          {/* Stats santé */}
+          <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
+            CETTE SEMAINE
+          </Text>
+          {isLoading ? (
+            <Skeleton h={100} className="mb-4" />
+          ) : (
+            <HealthStatsWidget stats={stats?.stats_semaine ?? defaultStats} />
+          )}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

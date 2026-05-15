@@ -1,0 +1,43 @@
+import api from "./api";
+import type { CartItem, Category, Order, Product } from "./types";
+
+export function fetchProducts(): Promise<Product[]> {
+  return api.get<Product[]>("/api/shop/products/");
+}
+
+export function fetchCategories(): Promise<Category[]> {
+  return api.get<Category[]>("/api/shop/categories/");
+}
+
+export function createCategory(data: {
+  nom: string;
+  slug: string;
+}): Promise<Category> {
+  return api.post<Category>("/api/shop/categories/", data);
+}
+
+export function createPaymentIntent(
+  items: CartItem[]
+): Promise<{ clientSecret: string }> {
+  return api
+    .post<{ client_secret: string }>("/api/shop/create-intent/", {
+      items: items.map((i) => ({ id: i.product.id, quantite: i.quantite })),
+    })
+    .then((r) => ({ clientSecret: r.client_secret }));
+}
+
+export function fetchOrderHistory(): Promise<Order[]> {
+  return api.get<Order[]>("/api/athlete/commandes/");
+}
+
+export function createProduct(data: FormData): Promise<Product> {
+  return api.postForm<Product>("/api/shop/products/", data);
+}
+
+export function updateProduct(id: number, data: FormData): Promise<Product> {
+  return api.patchForm<Product>(`/api/shop/products/${id}/`, data);
+}
+
+export function deleteProduct(id: number): Promise<void> {
+  return api.delete<void>(`/api/shop/products/${id}/`);
+}
