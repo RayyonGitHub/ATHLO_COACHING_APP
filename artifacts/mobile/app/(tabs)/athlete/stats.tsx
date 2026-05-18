@@ -1,25 +1,29 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { router } from "expo-router";
+import React, { useRef } from "react";
 import {
-  ActivityIndicator,
   Animated,
+  Dimensions,
   Pressable,
   RefreshControl,
   ScrollView,
   Text,
   View,
 } from "react-native";
+import { BarChart, LineChart } from "react-native-chart-kit";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { fetchAthleteStats } from "@/lib/athlete-api";
-import type { AthleteStats } from "@/lib/types";
+import { useAthleteStats } from "@/hooks/useAthleteStats";
+
+const SCREEN_W = Dimensions.get("window").width;
+const CHART_W = SCREEN_W - 48;
 
 // ---------------------------------------------------------------------------
 // Skeleton
 // ---------------------------------------------------------------------------
 
-function Skeleton({ h, w, className }: { h: number; w?: number | `${number}%`; className?: string }) {
+function Skeleton({ h, className }: { h: number; className?: string }) {
   const anim = useRef(new Animated.Value(0.4)).current;
-  useEffect(() => {
+  React.useEffect(() => {
     Animated.loop(
       Animated.sequence([
         Animated.timing(anim, { toValue: 1, duration: 800, useNativeDriver: true }),
@@ -29,77 +33,27 @@ function Skeleton({ h, w, className }: { h: number; w?: number | `${number}%`; c
   }, [anim]);
   return (
     <Animated.View
-      style={{ width: w ?? "100%", height: h, borderRadius: 10, backgroundColor: "#2D2D2D", opacity: anim }}
+      style={{ width: "100%", height: h, borderRadius: 10, backgroundColor: "#2D2D2D", opacity: anim }}
       className={className}
     />
   );
 }
 
 // ---------------------------------------------------------------------------
-// Summary KPI card
+// KPI card
 // ---------------------------------------------------------------------------
 
-function KpiCard({
-  icon,
-  label,
-  value,
-  color,
-}: {
-  icon: string;
-  label: string;
-  value: string;
-  color: string;
-}) {
+function KpiCard({ icon, label, value, color }: { icon: string; label: string; value: string; color: string }) {
   return (
     <View
       className="flex-1 bg-card border border-border rounded-2xl p-4"
       style={{ borderTopWidth: 3, borderTopColor: color }}
     >
-      <Text style={{ fontSize: 22 }}>{icon}</Text>
+      <Text style={{ fontSize: 20 }}>{icon}</Text>
       <Text className="text-white font-black text-xl mt-2">{value}</Text>
-      <Text className="text-gray-500 text-xs mt-0.5 uppercase font-bold">{label}</Text>
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Volume history bar chart
-// ---------------------------------------------------------------------------
-
-function VolumeBarChart({ data }: { data: { day: string; volume: number }[] }) {
-  if (data.length === 0) {
-    return (
-      <View className="items-center py-8">
-        <Text className="text-gray-500 text-sm">Aucune donnée de volume</Text>
-      </View>
-    );
-  }
-
-  const maxVolume = Math.max(...data.map((d) => d.volume), 1);
-
-  return (
-    <View className="flex-row items-end justify-between" style={{ height: 120 }}>
-      {data.map((point, i) => {
-        const pct = point.volume / maxVolume;
-        const barH = Math.max(pct * 100, 4);
-        return (
-          <View key={i} className="flex-1 items-center" style={{ marginHorizontal: 3 }}>
-            <Text className="text-gray-400 text-xs mb-1 font-semibold">
-              {point.volume > 0 ? `${Math.round(point.volume / 1000)}k` : ""}
-            </Text>
-            <View
-              style={{
-                width: "100%",
-                height: barH,
-                backgroundColor: "#FF6B00",
-                borderRadius: 4,
-                opacity: 0.85 + 0.15 * pct,
-              }}
-            />
-            <Text className="text-gray-500 text-xs mt-1.5">{point.day}</Text>
-          </View>
-        );
-      })}
+      <Text className="text-gray-500 text-xs mt-0.5 uppercase font-bold" numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -132,9 +86,7 @@ function MuscleDistribution({ data }: { data: { name: string; value: number }[] 
       </View>
     );
   }
-
   const total = data.reduce((acc, d) => acc + d.value, 1);
-
   return (
     <View className="gap-3">
       {data.map((point) => {
@@ -151,14 +103,7 @@ function MuscleDistribution({ data }: { data: { name: string; value: number }[] 
               <Text className="text-gray-500 text-xs">{Math.round(pct * 100)}%</Text>
             </View>
             <View className="h-2.5 bg-[#2D2D2D] rounded-full overflow-hidden">
-              <View
-                style={{
-                  width: `${pct * 100}%`,
-                  height: "100%",
-                  backgroundColor: color,
-                  borderRadius: 9999,
-                }}
-              />
+              <View style={{ width: `${pct * 100}%`, height: "100%", backgroundColor: color, borderRadius: 9999 }} />
             </View>
           </View>
         );
@@ -168,7 +113,7 @@ function MuscleDistribution({ data }: { data: { name: string; value: number }[] 
 }
 
 // ---------------------------------------------------------------------------
-// Main screen
+// Helpers
 // ---------------------------------------------------------------------------
 
 function formatVolume(v: number): string {
@@ -177,27 +122,31 @@ function formatVolume(v: number): string {
   return `${v} kg`;
 }
 
-export default function AthleteStats() {
-  const [stats, setStats] = useState<AthleteStats | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const baseChartConfig = {
+  backgroundColor: "#1E1E1E",
+  backgroundGradientFrom: "#1E1E1E",
+  backgroundGradientTo: "#1E1E1E",
+  decimalPlaces: 0,
+  labelColor: () => "#6B7280",
+} as const;
 
-  const load = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const data = await fetchAthleteStats();
-      setStats(data);
-    } catch (err) {
-      setError((err as { message?: string })?.message ?? "Erreur de chargement");
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+// ---------------------------------------------------------------------------
+// Main screen
+// ---------------------------------------------------------------------------
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+export default function AthleteStatsScreen() {
+  const { stats, activities, cardioChartData, isLoading, error, refetch } = useAthleteStats();
+
+  const hasCardio = activities.length > 0;
+  const totalKm = activities.reduce((sum, a) => sum + a.distance / 1000, 0).toFixed(1);
+
+  const volumeLabels = (stats?.volume_history ?? []).map((p) => p.day);
+  const volumeValues = (stats?.volume_history ?? []).map((p) => p.volume);
+  const hasVolumeData = volumeValues.some((v) => v > 0);
+
+  const cardioLabels = cardioChartData.map((p) => p.label);
+  const cardioValues = cardioChartData.map((p) => p.value);
+  const hasCardioData = cardioValues.some((v) => v > 0);
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -206,7 +155,7 @@ export default function AthleteStats() {
         refreshControl={
           <RefreshControl
             refreshing={isLoading}
-            onRefresh={load}
+            onRefresh={() => void refetch()}
             tintColor="#FF6B00"
             colors={["#FF6B00"]}
           />
@@ -223,64 +172,89 @@ export default function AthleteStats() {
             <View className="bg-card border border-border rounded-2xl p-6 items-center mb-6">
               <Text className="text-white font-semibold mb-1">Impossible de charger</Text>
               <Text className="text-gray-500 text-xs text-center mb-4">{error}</Text>
-              <Pressable onPress={load} className="bg-primary rounded-xl px-6 py-2">
+              <Pressable onPress={() => void refetch()} className="bg-primary rounded-xl px-6 py-2">
                 <Text className="text-white font-black text-xs uppercase">Réessayer</Text>
               </Pressable>
             </View>
           )}
 
-          {/* Summary KPIs */}
+          {/* KPI 2×2 */}
           <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
             RÉSUMÉ
           </Text>
           {isLoading ? (
-            <View className="flex-row gap-3 mb-6">
-              {[0, 1, 2].map((i) => (
-                <View key={i} className="flex-1">
-                  <Skeleton h={90} />
-                </View>
-              ))}
+            <View className="gap-3 mb-6">
+              <View className="flex-row gap-3">
+                <View className="flex-1"><Skeleton h={90} /></View>
+                <View className="flex-1"><Skeleton h={90} /></View>
+              </View>
+              <View className="flex-row gap-3">
+                <View className="flex-1"><Skeleton h={90} /></View>
+                <View className="flex-1"><Skeleton h={90} /></View>
+              </View>
             </View>
           ) : stats ? (
-            <View className="flex-row gap-3 mb-6">
-              <KpiCard
-                icon="🏋️"
-                label="Séances"
-                value={String(stats.summary.total_sessions)}
-                color="#FF6B00"
-              />
-              <KpiCard
-                icon="🔁"
-                label="Reps"
-                value={
-                  stats.summary.total_reps >= 1000
+            <View className="gap-3 mb-6">
+              <View className="flex-row gap-3">
+                <KpiCard icon="🏋️" label="Séances" value={String(stats.summary.total_sessions)} color="#FF6B00" />
+                <KpiCard icon="📦" label="Volume" value={formatVolume(stats.summary.total_volume)} color="#6366F1" />
+              </View>
+              <View className="flex-row gap-3">
+                <KpiCard
+                  icon="🔁"
+                  label="Reps totales"
+                  value={stats.summary.total_reps >= 1000
                     ? `${Math.round(stats.summary.total_reps / 1000)}k`
-                    : String(stats.summary.total_reps)
-                }
-                color="#6366F1"
-              />
-              <KpiCard
-                icon="📦"
-                label="Volume"
-                value={formatVolume(stats.summary.total_volume)}
-                color="#22C55E"
-              />
+                    : String(stats.summary.total_reps)}
+                  color="#22C55E"
+                />
+                <KpiCard
+                  icon="🏃"
+                  label="Activités Strava"
+                  value={hasCardio ? `${totalKm} km` : "—"}
+                  color="#FC4C02"
+                />
+              </View>
             </View>
           ) : null}
 
-          {/* Volume history */}
+          {/* Volume history — LineChart avec area fill */}
           <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
-            VOLUME HEBDO
+            PROGRESSION MUSCU
           </Text>
-          <View className="bg-card border border-border rounded-2xl p-4 mb-6">
+          <View className="bg-card border border-border rounded-2xl p-4 mb-6 overflow-hidden">
             {isLoading ? (
-              <Skeleton h={120} />
-            ) : stats ? (
-              <VolumeBarChart data={stats.volume_history} />
-            ) : null}
+              <Skeleton h={140} />
+            ) : hasVolumeData ? (
+              <LineChart
+                data={{
+                  labels: volumeLabels,
+                  datasets: [{ data: volumeValues.length ? volumeValues : [0] }],
+                }}
+                width={CHART_W - 32}
+                height={160}
+                withDots
+                withInnerLines={false}
+                withOuterLines={false}
+                withShadow
+                bezier
+                chartConfig={{
+                  ...baseChartConfig,
+                  color: () => "#FF6B00",
+                  propsForDots: { r: "4", strokeWidth: "2", stroke: "#FF6B00" },
+                  fillShadowGradient: "#FF6B00",
+                  fillShadowGradientOpacity: 0.15,
+                }}
+                style={{ borderRadius: 12, marginLeft: -16 }}
+              />
+            ) : (
+              <View className="items-center py-10">
+                <Text className="text-gray-500 text-sm">Aucune donnée de volume</Text>
+              </View>
+            )}
           </View>
 
-          {/* Muscle distribution */}
+          {/* Répartition musculaire */}
           <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
             RÉPARTITION MUSCULAIRE
           </Text>
@@ -289,24 +263,80 @@ export default function AthleteStats() {
               <>
                 <Skeleton h={18} className="mb-3" />
                 <Skeleton h={18} className="mb-3" />
-                <Skeleton h={18} className="mb-3" />
+                <Skeleton h={18} />
               </>
             ) : stats ? (
               <MuscleDistribution data={stats.muscle_distribution} />
             ) : null}
           </View>
 
-          {/* Empty state when no data at all */}
-          {!isLoading && !error && stats &&
-            stats.summary.total_sessions === 0 && (
-              <View className="bg-card border border-border rounded-2xl p-8 items-center">
-                <Text className="text-5xl mb-4">📊</Text>
-                <Text className="text-white font-semibold mb-1">Pas encore de données</Text>
-                <Text className="text-gray-500 text-sm text-center">
-                  Complétez vos premières séances pour voir vos statistiques
-                </Text>
+          {/* Cardio Strava */}
+          <View className="flex-row items-center justify-between mb-3">
+            <Text className="text-white font-black italic uppercase tracking-tighter text-base">
+              ACTIVITÉS CARDIO — 7 JOURS
+            </Text>
+            <View className="flex-row items-center gap-1">
+              <View className="w-2 h-2 rounded-full" style={{ backgroundColor: "#FC4C02" }} />
+              <Text className="text-xs font-bold" style={{ color: "#FC4C02" }}>STRAVA</Text>
+            </View>
+          </View>
+          <View className="bg-card border border-border rounded-2xl p-4 mb-6 overflow-hidden">
+            {isLoading ? (
+              <Skeleton h={140} />
+            ) : hasCardio && hasCardioData ? (
+              <BarChart
+                data={{
+                  labels: cardioLabels,
+                  datasets: [{ data: cardioValues }],
+                }}
+                width={CHART_W - 32}
+                height={160}
+                yAxisLabel=""
+                yAxisSuffix="km"
+                chartConfig={{
+                  ...baseChartConfig,
+                  color: () => "#FC4C02",
+                  fillShadowGradient: "#FC4C02",
+                  fillShadowGradientOpacity: 0.3,
+                }}
+                style={{ borderRadius: 12, marginLeft: -16 }}
+                withInnerLines={false}
+              />
+            ) : hasCardio ? (
+              <View className="items-center py-10">
+                <Text className="text-gray-500 text-sm">Aucune activité cette semaine</Text>
               </View>
+            ) : (
+              <Pressable
+                onPress={() => router.push("/(tabs)/athlete/settings" as never)}
+                className="items-center py-8"
+              >
+                <Text className="text-3xl mb-3">🏃</Text>
+                <Text className="text-white font-semibold text-sm mb-1">
+                  Connectez Strava
+                </Text>
+                <Text className="text-gray-500 text-xs text-center mb-3">
+                  Synchronisez vos activités cardio pour les voir ici
+                </Text>
+                <View className="rounded-full px-4 py-1.5 border" style={{ borderColor: "#FC4C02" }}>
+                  <Text className="text-xs font-bold" style={{ color: "#FC4C02" }}>
+                    Connecter Strava →
+                  </Text>
+                </View>
+              </Pressable>
             )}
+          </View>
+
+          {/* Empty state */}
+          {!isLoading && !error && stats && stats.summary.total_sessions === 0 && (
+            <View className="bg-card border border-border rounded-2xl p-8 items-center">
+              <Text className="text-5xl mb-4">📊</Text>
+              <Text className="text-white font-semibold mb-1">Pas encore de données</Text>
+              <Text className="text-gray-500 text-sm text-center">
+                Complétez vos premières séances pour voir vos statistiques
+              </Text>
+            </View>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>

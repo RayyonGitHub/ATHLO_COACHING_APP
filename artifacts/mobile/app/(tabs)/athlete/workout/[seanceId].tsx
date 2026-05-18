@@ -2,156 +2,181 @@ import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Animated,
+  AppState,
+  type AppStateStatus,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   Text,
+  TextInput,
+  Vibration,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { recordPerformance } from "@/lib/integrations-api";
 import { fetchSeanceDetail } from "@/lib/programs-api";
 import type { SeanceDetail, SeanceExercice, SeanceExerciceItem } from "@/lib/types";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-function formatTime(h: string | null, f: string | null): string {
-  if (!h && !f) return "";
-  return `${h ?? "?"} – ${f ?? "?"}`;
-}
+type Phase = "WORK" | "REST" | "VICTORY";
 
-const CATEGORIE_COLOR: Record<string, string> = {
-  FORCE: "#FF6B00",
-  CARDIO: "#22C55E",
-  SOUPLESSE: "#6366F1",
-  ALTERO: "#F59E0B",
-  GYM: "#EC4899",
-};
-
-// ---------------------------------------------------------------------------
-// Animated check button
-// ---------------------------------------------------------------------------
-
-function CheckButton({
-  done,
-  onToggle,
-}: {
-  done: boolean;
-  onToggle: () => void;
-}) {
-  const scale = useRef(new Animated.Value(1)).current;
-
-  function press() {
-    Animated.sequence([
-      Animated.timing(scale, { toValue: 0.8, duration: 80, useNativeDriver: true }),
-      Animated.timing(scale, { toValue: 1, duration: 120, useNativeDriver: true }),
-    ]).start();
-    onToggle();
-  }
-
-  return (
-    <Pressable onPress={press} hitSlop={12}>
-      <Animated.View
-        style={{
-          transform: [{ scale }],
-          width: 28,
-          height: 28,
-          borderRadius: 14,
-          borderWidth: 2,
-          borderColor: done ? "#22C55E" : "#4B5563",
-          backgroundColor: done ? "#22C55E" : "transparent",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        {done && <Text style={{ color: "#fff", fontSize: 13, fontWeight: "900" }}>✓</Text>}
-      </Animated.View>
-    </Pressable>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Exercise row — handles both SeanceExercice and SeanceExerciceItem shapes
-// ---------------------------------------------------------------------------
-
-function ExerciceRow({
-  index,
-  done,
-  onToggle,
-  nom,
-  series,
-  reps,
-  poids,
-  repos,
-  notes,
-}: {
-  index: number;
-  done: boolean;
-  onToggle: () => void;
+type DisplayEx = {
+  id: number;
+  exercice_id: number | null;
   nom: string;
   series: number;
   reps: string;
-  poids?: string | null;
-  repos: string;
+  repos_secondes: number;
+  poids: string | null;
   notes?: string;
-}) {
+};
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function fmtSec(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function parseReposSec(repos: string): number {
+  if (repos.toLowerCase().includes("min")) return (parseInt(repos, 10) || 1) * 60;
+  const n = parseInt(repos, 10);
+  return isNaN(n) ? 60 : n;
+}
+
+function buildDisplayList(s: SeanceDetail): DisplayEx[] {
+  if (s.exercices_details?.length) {
+    return s.exercices_details.map((ex: SeanceExercice) => ({
+      id: ex.id,
+      exercice_id: ex.exercice,
+      nom: ex.exercice_nom,
+      series: ex.series,
+      reps: String(ex.repetitions),
+      repos_secondes: ex.repos_secondes > 0 ? ex.repos_secondes : 60,
+      poids: null,
+      notes: ex.notes,
+    }));
+  }
+  if (s.exercices?.length) {
+    return s.exercices.map((ex: SeanceExerciceItem) => ({
+      id: ex.id,
+      exercice_id: ex.exercice_id,
+      nom: ex.nom,
+      series: ex.series,
+      reps: ex.repetitions,
+      repos_secondes: parseReposSec(ex.repos),
+      poids: ex.poids,
+    }));
+  }
+  return [];
+}
+
+// ─── VictoryScreen ────────────────────────────────────────────────────────────
+
+interface VictoryProps {
+  exercises: DisplayEx[];
+  weights: Record<number, string>;
+  durationSec: number;
+  onSave: () => void;
+  isSaving: boolean;
+  saveError: string | null;
+}
+
+function VictoryScreen({ exercises, weights, durationSec, onSave, isSaving, saveError }: VictoryProps) {
+  const volume = exercises.reduce((sum, ex) => {
+    const w = parseFloat(weights[ex.id] ?? "0") || 0;
+    const reps = parseInt(ex.reps, 10) || 0;
+    return sum + w * ex.series * reps;
+  }, 0);
+
   return (
-    <View
-      className={`flex-row items-start bg-card border border-border rounded-2xl p-4 mb-3 ${done ? "opacity-50" : ""}`}
-    >
-      {/* Order badge */}
-      <View className="w-8 h-8 rounded-lg bg-primary/20 items-center justify-center mr-3 mt-0.5">
-        <Text className="text-primary text-xs font-black">{index + 1}</Text>
-      </View>
+    <View className="flex-1 items-center justify-center px-6">
+      <Text style={{ fontSize: 72, lineHeight: 80 }}>🏆</Text>
+      <Text className="text-white font-black italic uppercase tracking-tighter text-3xl mt-4 mb-1 text-center">
+        SÉANCE TERMINÉE
+      </Text>
+      <Text className="text-gray-400 text-sm mb-8 text-center">
+        Bravo, vous avez tout donné !
+      </Text>
 
-      {/* Content */}
-      <View className="flex-1 mr-3">
-        <Text
-          className="text-white font-semibold text-sm mb-1"
-          style={done ? { textDecorationLine: "line-through" } : undefined}
-        >
-          {nom}
-        </Text>
-        <View className="flex-row flex-wrap gap-2">
-          <View className="bg-[#2D2D2D] rounded-lg px-2 py-0.5">
-            <Text className="text-gray-300 text-xs font-semibold">
-              {series} × {reps}
-            </Text>
-          </View>
-          {poids ? (
-            <View className="bg-primary/15 rounded-lg px-2 py-0.5">
-              <Text className="text-primary text-xs font-semibold">{poids}</Text>
-            </View>
-          ) : null}
-          {repos ? (
-            <View className="bg-[#2D2D2D] rounded-lg px-2 py-0.5">
-              <Text className="text-gray-500 text-xs">⏱ {repos}</Text>
-            </View>
-          ) : null}
+      <View className="flex-row gap-4 mb-8 w-full">
+        <View className="flex-1 bg-card border border-border rounded-2xl p-4 items-center">
+          <Text className="text-white font-black text-2xl">{exercises.length}</Text>
+          <Text className="text-gray-500 text-xs mt-1 uppercase font-bold">Exercices</Text>
         </View>
-        {notes ? (
-          <Text className="text-gray-500 text-xs mt-1.5 italic">{notes}</Text>
-        ) : null}
+        <View className="flex-1 bg-card border border-border rounded-2xl p-4 items-center">
+          <Text className="text-white font-black text-2xl">{fmtSec(durationSec)}</Text>
+          <Text className="text-gray-500 text-xs mt-1 uppercase font-bold">Durée</Text>
+        </View>
+        <View className="flex-1 bg-card border border-border rounded-2xl p-4 items-center">
+          <Text className="text-white font-black text-2xl">
+            {volume >= 1000 ? `${Math.round(volume / 1000)}k` : Math.round(volume)}
+          </Text>
+          <Text className="text-gray-500 text-xs mt-1 uppercase font-bold">kg vol.</Text>
+        </View>
       </View>
 
-      <CheckButton done={done} onToggle={onToggle} />
+      {saveError ? (
+        <Text className="text-red-400 text-xs text-center mb-3">{saveError}</Text>
+      ) : null}
+
+      <Pressable
+        onPress={onSave}
+        disabled={isSaving}
+        className="bg-primary rounded-2xl py-4 w-full items-center mb-3"
+      >
+        {isSaving ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text className="text-white font-black italic uppercase tracking-tighter text-base">
+            ENREGISTRER LA SÉANCE
+          </Text>
+        )}
+      </Pressable>
+
+      <Pressable onPress={() => router.back()} className="py-3 w-full items-center">
+        <Text className="text-gray-500 text-sm">Passer sans sauvegarder</Text>
+      </Pressable>
     </View>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Main screen
-// ---------------------------------------------------------------------------
+// ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function WorkoutScreen() {
   const { seanceId } = useLocalSearchParams<{ seanceId: string }>();
   const [seance, setSeance] = useState<SeanceDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [doneIds, setDoneIds] = useState<Set<number>>(new Set());
 
+  const [phase, setPhase] = useState<Phase>("WORK");
+  const [elapsed, setElapsed] = useState(0);
+  const [restLeft, setRestLeft] = useState(0);
+  const [currentExIdx, setCurrentExIdx] = useState(0);
+  const [currentSetIdx, setCurrentSetIdx] = useState(0);
+  const [weights, setWeights] = useState<Record<number, string>>({});
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  // Refs — read inside setInterval & AppState callbacks to avoid stale closures
+  const phaseRef = useRef<Phase>("WORK");
+  const elapsedRef = useRef(0);
+  const restLeftRef = useRef(0);
+  const afterRestRef = useRef<() => void>(() => {});
+  const bgTimestampRef = useRef<number | null>(null);
+  const startTimestampRef = useRef(Date.now());
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Sync phaseRef with state
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  // Load seance
   useEffect(() => {
     const id = parseInt(seanceId ?? "", 10);
     if (isNaN(id)) {
@@ -161,61 +186,161 @@ export default function WorkoutScreen() {
     }
     fetchSeanceDetail(id)
       .then(setSeance)
-      .catch((err: { message?: string }) => {
-        setError(err?.message ?? "Impossible de charger la séance.");
-      })
+      .catch((err: { message?: string }) =>
+        setError(err?.message ?? "Impossible de charger la séance.")
+      )
       .finally(() => setIsLoading(false));
   }, [seanceId]);
 
-  function toggleDone(id: number) {
-    setDoneIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+  // Single timer interval — uses refs so never needs restarts
+  useEffect(() => {
+    if (!seance) return;
+    const exCount = buildDisplayList(seance).length;
+    if (exCount === 0) return;
+
+    intervalRef.current = setInterval(() => {
+      const p = phaseRef.current;
+      if (p === "WORK") {
+        elapsedRef.current += 1;
+        setElapsed((e) => e + 1);
+      } else if (p === "REST") {
+        const next = restLeftRef.current - 1;
+        restLeftRef.current = next;
+        setRestLeft(next);
+        if (next <= 0) {
+          Vibration.vibrate([0, 300]);
+          afterRestRef.current();
+        }
+      }
+    }, 1000);
+
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, [seance]);
+
+  // AppState — compensate elapsed time when app went to background
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (next: AppStateStatus) => {
+      if (next === "background" || next === "inactive") {
+        bgTimestampRef.current = Date.now();
+      } else if (next === "active" && bgTimestampRef.current !== null) {
+        const diff = Math.floor((Date.now() - bgTimestampRef.current) / 1000);
+        bgTimestampRef.current = null;
+        const p = phaseRef.current;
+        if (p === "WORK") {
+          elapsedRef.current += diff;
+          setElapsed(elapsedRef.current);
+        } else if (p === "REST") {
+          const nextLeft = Math.max(0, restLeftRef.current - diff);
+          restLeftRef.current = nextLeft;
+          setRestLeft(nextLeft);
+          if (nextLeft <= 0) {
+            Vibration.vibrate([0, 300]);
+            afterRestRef.current();
+          }
+        }
+      }
     });
+    return () => sub.remove();
+  }, []);
+
+  function switchToWork() {
+    elapsedRef.current = 0;
+    setElapsed(0);
+    phaseRef.current = "WORK";
+    setPhase("WORK");
   }
 
-  // Normalise both exercise shapes into a unified display list
-  type DisplayEx = {
-    id: number;
-    nom: string;
-    series: number;
-    reps: string;
-    poids: string | null;
-    repos: string;
-    notes?: string;
-  };
-
-  function buildDisplayList(s: SeanceDetail): DisplayEx[] {
-    if (s.exercices_details && s.exercices_details.length > 0) {
-      return s.exercices_details.map((ex: SeanceExercice) => ({
-        id: ex.id,
-        nom: ex.exercice_nom,
-        series: ex.series,
-        reps: String(ex.repetitions),
-        poids: null,
-        repos: ex.repos_secondes ? `${ex.repos_secondes}s` : "",
-        notes: ex.notes,
-      }));
-    }
-    if (s.exercices && s.exercices.length > 0) {
-      return s.exercices.map((ex: SeanceExerciceItem) => ({
-        id: ex.id,
-        nom: ex.nom,
-        series: ex.series,
-        reps: ex.repetitions,
-        poids: ex.poids,
-        repos: ex.repos,
-      }));
-    }
-    return [];
+  function startRest(reposSec: number, onDone: () => void) {
+    const r = Math.max(reposSec, 1);
+    restLeftRef.current = r;
+    setRestLeft(r);
+    afterRestRef.current = onDone;
+    phaseRef.current = "REST";
+    setPhase("REST");
   }
 
-  const exercises = seance ? buildDisplayList(seance) : [];
-  const doneCount = exercises.filter((ex) => doneIds.has(ex.id)).length;
-  const progress = exercises.length > 0 ? doneCount / exercises.length : 0;
+  const exercises: DisplayEx[] = seance ? buildDisplayList(seance) : [];
 
+  function handleSetDone() {
+    const ex = exercises[currentExIdx];
+    if (!ex) return;
+
+    elapsedRef.current = 0;
+    setElapsed(0);
+
+    const isLastSet = currentSetIdx + 1 >= ex.series;
+    const isLastEx = currentExIdx + 1 >= exercises.length;
+
+    if (isLastSet && isLastEx) {
+      phaseRef.current = "VICTORY";
+      setPhase("VICTORY");
+      return;
+    }
+
+    const goNext = () => {
+      if (isLastSet) {
+        setCurrentExIdx((i) => i + 1);
+        setCurrentSetIdx(0);
+      } else {
+        setCurrentSetIdx((s) => s + 1);
+      }
+      switchToWork();
+    };
+
+    startRest(ex.repos_secondes, goNext);
+  }
+
+  function skipRest() {
+    afterRestRef.current();
+  }
+
+  async function handleSave() {
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const id = parseInt(seanceId ?? "", 10);
+      await recordPerformance({
+        seance_id: id,
+        exercices: exercises
+          .filter((ex) => ex.exercice_id !== null)
+          .map((ex) => ({
+            exercice_id: ex.exercice_id!,
+            series_realisees: ex.series,
+            poids_moyen: parseFloat(weights[ex.id] ?? "0") || 0,
+          })),
+      });
+      router.back();
+    } catch (err) {
+      setSaveError(
+        (err as { message?: string })?.message ?? "Erreur lors de l'enregistrement."
+      );
+      setIsSaving(false);
+    }
+  }
+
+  const currentEx = exercises[currentExIdx];
+  const durationSec = Math.floor((Date.now() - startTimestampRef.current) / 1000);
+  const progress = exercises.length > 0 ? currentExIdx / exercises.length : 0;
+
+  // ── VICTORY overlay ──────────────────────────────────────────────────────
+  if (phase === "VICTORY") {
+    return (
+      <SafeAreaView className="flex-1 bg-background">
+        <VictoryScreen
+          exercises={exercises}
+          weights={weights}
+          durationSec={durationSec}
+          onSave={() => void handleSave()}
+          isSaving={isSaving}
+          saveError={saveError}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  // ── Main workout UI ───────────────────────────────────────────────────────
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       {/* Header */}
@@ -224,16 +349,16 @@ export default function WorkoutScreen() {
           <Text className="text-primary text-xl">←</Text>
         </Pressable>
         <View className="flex-1">
-          <Text className="text-white font-black italic uppercase tracking-tighter text-lg" numberOfLines={1}>
+          <Text
+            className="text-white font-black italic uppercase tracking-tighter text-lg"
+            numberOfLines={1}
+          >
             {seance?.titre ?? "SÉANCE EN COURS"}
           </Text>
-          {seance?.programme_titre ? (
-            <Text className="text-gray-500 text-xs mt-0.5">{seance.programme_titre}</Text>
-          ) : null}
         </View>
         {exercises.length > 0 && (
           <Text className="text-gray-400 text-xs font-semibold ml-2">
-            {doneCount}/{exercises.length}
+            {currentExIdx + 1}/{exercises.length}
           </Text>
         )}
       </View>
@@ -252,6 +377,7 @@ export default function WorkoutScreen() {
         </View>
       )}
 
+      {/* States */}
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color="#FF6B00" size="large" />
@@ -264,102 +390,159 @@ export default function WorkoutScreen() {
             <Text className="text-white font-black text-xs uppercase">Retour</Text>
           </Pressable>
         </View>
-      ) : (
-        <>
+      ) : exercises.length === 0 ? (
+        <View className="flex-1 items-center justify-center px-6">
+          <Text style={{ fontSize: 48 }}>📋</Text>
+          <Text className="text-white font-semibold mt-4 mb-1">Aucun exercice</Text>
+          <Text className="text-gray-500 text-sm text-center mb-4">
+            Votre coach n'a pas encore ajouté d'exercices à cette séance.
+          </Text>
+          <Pressable onPress={() => router.back()} className="bg-primary rounded-xl px-6 py-2">
+            <Text className="text-white font-black text-xs uppercase">Retour</Text>
+          </Pressable>
+        </View>
+      ) : currentEx ? (
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          className="flex-1"
+        >
           <ScrollView
-            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 120 }}
+            contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 48 }}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
           >
-            {/* Session info */}
-            {(seance?.heure_debut || seance?.coach_nom) && (
-              <View className="flex-row gap-3 mb-5">
-                {seance.heure_debut ? (
-                  <View className="flex-row items-center">
-                    <Text className="text-gray-500 text-xs mr-1">🕐</Text>
-                    <Text className="text-gray-400 text-xs">
-                      {formatTime(seance.heure_debut, seance.heure_fin)}
+            {/* Phase badge */}
+            <View
+              className="rounded-full px-4 py-1.5 self-start mb-5"
+              style={{ backgroundColor: phase === "WORK" ? "#22C55E20" : "#FF6B0020" }}
+            >
+              <Text
+                className="text-xs font-black uppercase"
+                style={{ color: phase === "WORK" ? "#22C55E" : "#FF6B00" }}
+              >
+                {phase === "WORK" ? "⚡ EN COURS" : "⏸ RÉCUPÉRATION"}
+              </Text>
+            </View>
+
+            {/* Exercise info */}
+            <Text className="text-white font-black italic uppercase tracking-tighter text-2xl mb-1">
+              {currentEx.nom}
+            </Text>
+            <Text className="text-gray-500 text-sm mb-1">
+              Série {currentSetIdx + 1} / {currentEx.series} — {currentEx.reps} reps
+            </Text>
+            {currentEx.notes ? (
+              <Text className="text-gray-500 text-xs italic mb-5">{currentEx.notes}</Text>
+            ) : (
+              <View className="mb-5" />
+            )}
+
+            {/* Timer */}
+            <View
+              className="rounded-3xl p-8 items-center mb-6"
+              style={{ backgroundColor: phase === "WORK" ? "#0D2010" : "#200D00" }}
+            >
+              <Text
+                style={{
+                  fontSize: 72,
+                  fontWeight: "900",
+                  color: phase === "WORK" ? "#22C55E" : "#FF6B00",
+                  lineHeight: 80,
+                }}
+              >
+                {phase === "WORK" ? fmtSec(elapsed) : fmtSec(restLeft)}
+              </Text>
+              <Text className="text-gray-500 text-xs uppercase font-bold mt-2">
+                {phase === "WORK" ? "Temps écoulé" : "Repos restant"}
+              </Text>
+            </View>
+
+            {/* Weight input — only during WORK */}
+            {phase === "WORK" && (
+              <View className="mb-6">
+                <Text className="text-gray-400 text-xs uppercase font-bold mb-2">
+                  Poids utilisé (kg)
+                </Text>
+                <TextInput
+                  value={weights[currentEx.id] ?? currentEx.poids ?? ""}
+                  onChangeText={(t) =>
+                    setWeights((prev) => ({ ...prev, [currentEx.id]: t }))
+                  }
+                  placeholder="0"
+                  placeholderTextColor="#4B5563"
+                  keyboardType="numeric"
+                  returnKeyType="done"
+                  className="bg-card border border-border rounded-2xl px-4 text-white font-semibold"
+                  style={{ fontSize: 18, paddingVertical: 12 }}
+                />
+              </View>
+            )}
+
+            {/* CTA */}
+            {phase === "WORK" ? (
+              <Pressable
+                onPress={handleSetDone}
+                className="bg-primary rounded-2xl py-4 items-center mb-4"
+              >
+                <Text className="text-white font-black italic uppercase tracking-tighter text-base">
+                  SÉRIE TERMINÉE ✓
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                {/* Next up label */}
+                <View className="bg-[#1A1A1A] rounded-2xl py-3.5 px-4 items-center mb-3">
+                  <Text className="text-gray-400 text-sm">
+                    {(() => {
+                      const isLastSet = currentSetIdx + 1 >= currentEx.series;
+                      if (isLastSet) {
+                        const nextEx = exercises[currentExIdx + 1];
+                        return nextEx
+                          ? `Prochain : ${nextEx.nom} — S1/${nextEx.series}`
+                          : "Dernière série !";
+                      }
+                      return `Prochain : ${currentEx.nom} — S${currentSetIdx + 2}/${currentEx.series}`;
+                    })()}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={skipRest}
+                  className="border border-border rounded-2xl py-3.5 items-center mb-4"
+                >
+                  <Text className="text-gray-400 font-bold text-sm uppercase">
+                    Passer le repos →
+                  </Text>
+                </Pressable>
+              </>
+            )}
+
+            {/* Upcoming exercises */}
+            {currentExIdx < exercises.length - 1 && (
+              <View className="mt-2">
+                <Text className="text-gray-500 text-xs uppercase font-bold mb-2">À venir</Text>
+                {exercises.slice(currentExIdx + 1, currentExIdx + 3).map((ex, i) => (
+                  <View
+                    key={ex.id}
+                    className="flex-row items-center bg-card border border-border rounded-xl px-3 py-2.5 mb-2"
+                  >
+                    <View className="w-6 h-6 rounded bg-[#2D2D2D] items-center justify-center mr-2">
+                      <Text className="text-gray-400 text-xs font-black">
+                        {currentExIdx + i + 2}
+                      </Text>
+                    </View>
+                    <Text className="text-gray-400 text-sm flex-1" numberOfLines={1}>
+                      {ex.nom}
+                    </Text>
+                    <Text className="text-gray-600 text-xs">
+                      {ex.series}×{ex.reps}
                     </Text>
                   </View>
-                ) : null}
-                {seance?.coach_nom ? (
-                  <View className="flex-row items-center">
-                    <Text className="text-gray-500 text-xs mr-1">👤</Text>
-                    <Text className="text-gray-400 text-xs">{seance.coach_nom}</Text>
-                  </View>
-                ) : null}
+                ))}
               </View>
             )}
-
-            {/* Exercises */}
-            <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
-              EXERCICES ({exercises.length})
-            </Text>
-
-            {exercises.length === 0 ? (
-              <View className="bg-card border border-border rounded-2xl p-8 items-center">
-                <Text className="text-4xl mb-3">📋</Text>
-                <Text className="text-white font-semibold mb-1">Aucun exercice renseigné</Text>
-                <Text className="text-gray-500 text-sm text-center">
-                  Votre coach n'a pas encore ajouté d'exercices
-                </Text>
-              </View>
-            ) : (
-              exercises.map((ex, i) => (
-                <ExerciceRow
-                  key={ex.id}
-                  index={i}
-                  done={doneIds.has(ex.id)}
-                  onToggle={() => toggleDone(ex.id)}
-                  nom={ex.nom}
-                  series={ex.series}
-                  reps={ex.reps}
-                  poids={ex.poids}
-                  repos={ex.repos}
-                  notes={ex.notes}
-                />
-              ))
-            )}
-
-            {/* Description */}
-            {seance?.description ? (
-              <View className="bg-card border border-border rounded-2xl p-4 mt-2">
-                <Text className="text-gray-400 text-xs uppercase font-bold mb-1.5">Note du coach</Text>
-                <Text className="text-gray-300 text-sm">{seance.description}</Text>
-              </View>
-            ) : null}
           </ScrollView>
-
-          {/* CTA fixed bottom */}
-          <View
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              padding: 16,
-              paddingBottom: 28,
-              backgroundColor: "#121212",
-              borderTopWidth: 1,
-              borderTopColor: "#2D2D2D",
-            }}
-          >
-            {exercises.length > 0 && progress < 1 && (
-              <Text className="text-gray-500 text-xs text-center mb-2">
-                {exercises.length - doneCount} exercice{exercises.length - doneCount > 1 ? "s" : ""} restant
-                {exercises.length - doneCount > 1 ? "s" : ""}
-              </Text>
-            )}
-            <Pressable
-              onPress={() => router.back()}
-              className="bg-primary rounded-2xl py-4 items-center"
-            >
-              <Text className="text-white font-black italic uppercase tracking-tighter text-base">
-                {progress >= 1 ? "SÉANCE TERMINÉE ✓" : "TERMINER LA SÉANCE"}
-              </Text>
-            </Pressable>
-          </View>
-        </>
-      )}
+        </KeyboardAvoidingView>
+      ) : null}
     </SafeAreaView>
   );
 }

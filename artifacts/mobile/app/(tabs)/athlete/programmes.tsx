@@ -2,6 +2,7 @@ import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
+import { router } from "expo-router";
 import React, {
   useCallback,
   useEffect,
@@ -362,6 +363,17 @@ export default function AthleteProgrammes() {
                   Aucun exercice renseigné
                 </Text>
               )}
+              <Pressable
+                onPress={() => {
+                  sheetRef.current?.close();
+                  router.push(`/(tabs)/athlete/workout/${sheetContent.data.id}` as never);
+                }}
+                className="bg-primary rounded-2xl py-4 items-center mt-4"
+              >
+                <Text className="text-white font-black italic uppercase tracking-tighter text-base">
+                  COMMENCER LA SÉANCE →
+                </Text>
+              </Pressable>
             </>
           )}
 

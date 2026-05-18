@@ -460,6 +460,30 @@ export interface AthleteStats {
   summary: AthleteStatsSummary;
 }
 
+// --- Integrations & Performance ---
+
+export interface ExternalActivity {
+  id: number;
+  name: string;
+  type: string;
+  date: string;
+  distance: number;
+  duration: number;
+  elevation?: number;
+}
+
+export interface PerformanceExercice {
+  exercice_id: number;
+  series_realisees: number;
+  poids_moyen: number;
+}
+
+export interface PerformanceRecord {
+  seance_id: number;
+  exercices: PerformanceExercice[];
+  notes?: string;
+}
+
 // --- Shop ---
 
 export interface Category {
