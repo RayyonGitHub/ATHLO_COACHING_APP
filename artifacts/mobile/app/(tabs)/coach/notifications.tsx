@@ -1,4 +1,5 @@
-import { useFocusEffect } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useFocusEffect } from "expo-router";
 import React, { useCallback } from "react";
 import {
   ActivityIndicator,
@@ -38,12 +39,13 @@ function formatRelative(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 }
 
-function NotifRow({ notif }: { notif: CoachNotification }) {
+function NotifRow({ notif, onPress }: { notif: CoachNotification; onPress: () => void }) {
   const cfg = TYPE_CONFIG[notif.type] ?? TYPE_CONFIG.INFO;
   return (
-    <View
-      style={{
-        backgroundColor: notif.est_lu ? "#1E1E1E" : "#252525",
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({
+        backgroundColor: pressed ? "#2A2A2A" : notif.est_lu ? "#1E1E1E" : "#252525",
         borderRadius: 16,
         borderWidth: 1,
         borderColor: notif.est_lu ? "#2D2D2D" : "#3D3D3D",
@@ -52,7 +54,7 @@ function NotifRow({ notif }: { notif: CoachNotification }) {
         marginBottom: 8,
         flexDirection: "row",
         alignItems: "flex-start",
-      }}
+      })}
     >
       {!notif.est_lu && (
         <View
@@ -106,7 +108,7 @@ function NotifRow({ notif }: { notif: CoachNotification }) {
           {notif.message}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -115,7 +117,7 @@ function NotifRow({ notif }: { notif: CoachNotification }) {
 // ---------------------------------------------------------------------------
 
 export default function CoachNotifications() {
-  const { notifications, unreadCount, isLoading, error, refetch } = useCoachNotifications();
+  const { notifications, unreadCount, isLoading, error, refetch, markRead } = useCoachNotifications();
 
   useFocusEffect(
     useCallback(() => {
@@ -135,15 +137,33 @@ export default function CoachNotifications() {
   return (
     <SafeAreaView className="flex-1 bg-background">
       <View className="flex-row items-center justify-between px-6 pt-6 pb-3">
-        <View>
-          <Text className="text-white font-black italic uppercase tracking-tighter text-3xl">
-            NOTIFICATIONS
-          </Text>
-          {unreadCount > 0 && (
-            <Text className="text-gray-500 text-sm mt-0.5">
-              {unreadCount} non lu{unreadCount > 1 ? "es" : "e"}
+        <View className="flex-row items-center gap-3">
+          <Pressable
+            onPress={() => router.replace("/(tabs)/coach" as never)}
+            hitSlop={8}
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              backgroundColor: "#1A1A1A",
+              borderWidth: 1,
+              borderColor: "#2A2A2A",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons name="arrow-back-outline" size={18} color="#9CA3AF" />
+          </Pressable>
+          <View>
+            <Text className="text-white font-black italic uppercase tracking-tighter text-3xl">
+              NOTIFICATIONS
             </Text>
-          )}
+            {unreadCount > 0 && (
+              <Text className="text-gray-500 text-sm mt-0.5">
+                {unreadCount} non lu{unreadCount > 1 ? "es" : "e"}
+              </Text>
+            )}
+          </View>
         </View>
         {unreadCount > 0 && (
           <Pressable
@@ -170,7 +190,7 @@ export default function CoachNotifications() {
         <FlatList
           data={notifications}
           keyExtractor={(item) => String(item.id)}
-          renderItem={({ item }) => <NotifRow notif={item} />}
+          renderItem={({ item }) => <NotifRow notif={item} onPress={() => { if (!item.est_lu) markRead(item.id); }} />}
           contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 100 }}
           ListEmptyComponent={
             <View className="items-center py-16">

@@ -2,6 +2,7 @@ import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
+import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, {
   useCallback,
@@ -23,16 +24,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
+  fetchConversations,
   fetchMessages,
   markAsRead,
   sendMessage,
 } from "@/lib/messages-api";
 import type { Conversation, Message } from "@/lib/types";
-import { fetchConversations } from "@/lib/messages-api";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function formatMsgTime(dateStr: string): string {
   const d = new Date(dateStr);
@@ -41,50 +40,51 @@ function formatMsgTime(dateStr: string): string {
 
 const EMOJIS = ["😀", "😂", "😊", "😍", "🔥", "💪", "👏", "🎯", "✅", "🚀", "❤️", "🙌"];
 
-// ---------------------------------------------------------------------------
-// Message bubble
-// ---------------------------------------------------------------------------
+function initials(name: string): string {
+  return name.split(" ").slice(0, 2).map((w) => w[0] ?? "").join("").toUpperCase();
+}
 
-function MessageBubble({
-  msg,
-  showSender,
-}: {
-  msg: Message;
-  showSender: boolean;
-}) {
+// ─── Message bubble ───────────────────────────────────────────────────────────
+
+function MessageBubble({ msg, showSender }: { msg: Message; showSender: boolean }) {
   const isOwn = msg.is_own_message;
 
   return (
     <View
-      className={`mb-2 max-w-[80%] ${isOwn ? "self-end items-end" : "self-start items-start"}`}
+      style={{
+        marginBottom: 6,
+        maxWidth: "80%",
+        alignSelf: isOwn ? "flex-end" : "flex-start",
+        alignItems: isOwn ? "flex-end" : "flex-start",
+      }}
     >
       {showSender && !isOwn && (
-        <Text className="text-gray-500 text-xs mb-1 ml-1">{msg.sender_name}</Text>
+        <Text style={{ color: "#6B7280", fontSize: 10, marginBottom: 3, marginLeft: 4 }}>
+          {msg.sender_name}
+        </Text>
       )}
       <View
         style={{
           backgroundColor: isOwn ? "#FF6B00" : "#1E1E1E",
-          borderRadius: 16,
-          borderBottomRightRadius: isOwn ? 4 : 16,
-          borderBottomLeftRadius: isOwn ? 16 : 4,
+          borderRadius: 18,
+          borderBottomRightRadius: isOwn ? 4 : 18,
+          borderBottomLeftRadius: isOwn ? 18 : 4,
           borderWidth: isOwn ? 0 : 1,
-          borderColor: "#2D2D2D",
+          borderColor: "#2A2A2A",
           paddingHorizontal: 14,
           paddingVertical: 10,
         }}
       >
-        <Text className="text-white text-sm leading-5">{msg.content}</Text>
+        <Text style={{ color: "#FFFFFF", fontSize: 14, lineHeight: 20 }}>{msg.content}</Text>
       </View>
-      <Text className="text-gray-500 text-xs mt-1 mx-1">
+      <Text style={{ color: "#4B5563", fontSize: 10, marginTop: 3, marginHorizontal: 4 }}>
         {formatMsgTime(msg.created_at)}
       </Text>
     </View>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Main screen
-// ---------------------------------------------------------------------------
+// ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function CoachConversationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -100,7 +100,7 @@ export default function CoachConversationScreen() {
   const listRef = useRef<FlatList<Message>>(null);
   const emojiSheetRef = useRef<BottomSheet>(null);
   const membersSheetRef = useRef<BottomSheet>(null);
-  const emojiSnapPoints = useMemo(() => ["25%"], []);
+  const emojiSnapPoints = useMemo(() => ["28%"], []);
   const membersSnapPoints = useMemo(() => ["50%"], []);
 
   const loadMessages = useCallback(async (silent = false) => {
@@ -110,30 +110,21 @@ export default function CoachConversationScreen() {
       const data = await fetchMessages(convId);
       setMessages(data.slice().reverse());
     } catch (err) {
-      if (!silent) {
-        setError((err as { message?: string })?.message ?? "Erreur de chargement");
-      }
+      if (!silent) setError((err as { message?: string })?.message ?? "Erreur de chargement");
     } finally {
       setIsLoading(false);
     }
   }, [convId]);
 
   useEffect(() => {
-    // Load conversation info
     fetchConversations()
-      .then((convs) => {
-        const found = convs.find((c) => c.id === convId) ?? null;
-        setConversation(found);
-      })
+      .then((convs) => setConversation(convs.find((c) => c.id === convId) ?? null))
       .catch(() => {});
 
     loadMessages();
     markAsRead(convId).catch(() => {});
 
-    const interval = setInterval(() => {
-      loadMessages(true);
-    }, 5000);
-
+    const interval = setInterval(() => loadMessages(true), 5000);
     return () => clearInterval(interval);
   }, [convId, loadMessages]);
 
@@ -159,57 +150,113 @@ export default function CoachConversationScreen() {
 
   const renderBackdrop = useCallback(
     (props: Parameters<typeof BottomSheetBackdrop>[0]) => (
-      <BottomSheetBackdrop
-        {...props}
-        disappearsOnIndex={-1}
-        appearsOnIndex={0}
-        opacity={0.5}
-      />
+      <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} opacity={0.5} />
     ),
     []
   );
 
   const members = conversation?.members ?? [];
+  const displayName = conversation?.display_name ?? "";
+  const ini = displayName ? initials(displayName) : "…";
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#121212" }} edges={["top"]}>
       {/* Header */}
-      <View className="flex-row items-center px-4 pt-4 pb-3 border-b border-[#2D2D2D]">
-        <Pressable onPress={() => router.back()} hitSlop={12} className="mr-3">
-          <Text className="text-primary text-xl">←</Text>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          paddingBottom: 12,
+          backgroundColor: "#0F0F0F",
+          borderBottomWidth: 1,
+          borderBottomColor: "#1C1C1C",
+        }}
+      >
+        <Pressable onPress={() => router.back()} hitSlop={12} style={{ marginRight: 12 }}>
+          <View
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 12,
+              backgroundColor: "#1C1C1C",
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: "#2A2A2A",
+            }}
+          >
+            <Ionicons name="arrow-back" size={18} color="#9CA3AF" />
+          </View>
         </Pressable>
-        <View className="flex-1">
-          <Text className="text-white font-bold text-base" numberOfLines={1}>
-            {conversation?.display_name ?? "…"}
+
+        <View
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 19,
+            backgroundColor: "rgba(255,107,0,0.12)",
+            borderWidth: 1.5,
+            borderColor: "rgba(255,107,0,0.3)",
+            alignItems: "center",
+            justifyContent: "center",
+            marginRight: 10,
+          }}
+        >
+          <Text style={{ color: "#FF6B00", fontWeight: "900", fontSize: 13 }}>{ini}</Text>
+        </View>
+
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 15 }} numberOfLines={1}>
+            {displayName || "…"}
           </Text>
           {conversation?.subtitle ? (
-            <Text className="text-gray-500 text-xs">{conversation.subtitle}</Text>
+            <Text style={{ color: "#6B7280", fontSize: 11, marginTop: 1 }}>{conversation.subtitle}</Text>
           ) : null}
         </View>
-        <Pressable
-          onPress={() => membersSheetRef.current?.expand()}
-          hitSlop={12}
-          className="ml-2 bg-[#2D2D2D] rounded-lg px-3 py-1.5"
-        >
-          <Text className="text-gray-400 text-xs">Membres</Text>
-        </Pressable>
+
+        {members.length > 0 && (
+          <Pressable
+            onPress={() => membersSheetRef.current?.expand()}
+            hitSlop={12}
+            style={{
+              marginLeft: 8,
+              backgroundColor: "#1C1C1C",
+              borderWidth: 1,
+              borderColor: "#2A2A2A",
+              borderRadius: 10,
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+            }}
+          >
+            <Text style={{ color: "#9CA3AF", fontSize: 11, fontWeight: "600" }}>
+              {members.length} membres
+            </Text>
+          </Pressable>
+        )}
       </View>
 
-      {/* Messages */}
+      {/* Messages + input */}
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={{ flex: 1 }}
         keyboardVerticalOffset={0}
       >
         {isLoading ? (
-          <View className="flex-1 items-center justify-center">
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
             <ActivityIndicator color="#FF6B00" size="large" />
           </View>
         ) : error ? (
-          <View className="flex-1 items-center justify-center px-6">
-            <Text className="text-white font-semibold mb-2">Impossible de charger</Text>
-            <Pressable onPress={() => loadMessages()} className="bg-primary rounded-xl px-6 py-2 mt-2">
-              <Text className="text-white font-black text-xs uppercase">Réessayer</Text>
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 }}>
+            <Text style={{ color: "#fff", fontWeight: "600", marginBottom: 12 }}>
+              Impossible de charger
+            </Text>
+            <Pressable
+              onPress={() => loadMessages()}
+              style={{ backgroundColor: "#FF6B00", borderRadius: 14, paddingHorizontal: 24, paddingVertical: 10 }}
+            >
+              <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>Réessayer</Text>
             </Pressable>
           </View>
         ) : (
@@ -220,17 +267,16 @@ export default function CoachConversationScreen() {
             keyExtractor={(item) => String(item.id)}
             renderItem={({ item, index }) => {
               const nextMsg = messages[index - 1];
-              const showSender = !item.is_own_message && (conversation?.is_group ?? false) &&
+              const showSender =
+                !item.is_own_message &&
+                (conversation?.is_group ?? false) &&
                 (!nextMsg || nextMsg.sender !== item.sender);
               return <MessageBubble msg={item} showSender={showSender} />;
             }}
-            contentContainerStyle={{
-              paddingHorizontal: 16,
-              paddingVertical: 12,
-            }}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 16 }}
             ListEmptyComponent={
-              <View className="items-center py-12">
-                <Text className="text-gray-500 text-sm">Démarrez la conversation</Text>
+              <View style={{ alignItems: "center", paddingVertical: 48 }}>
+                <Text style={{ color: "#4B5563", fontSize: 13 }}>Démarrez la conversation</Text>
               </View>
             }
           />
@@ -242,78 +288,103 @@ export default function CoachConversationScreen() {
             flexDirection: "row",
             alignItems: "flex-end",
             paddingHorizontal: 12,
-            paddingVertical: 8,
-            paddingBottom: Platform.OS === "ios" ? 8 : 8,
-            backgroundColor: "#1E1E1E",
+            paddingVertical: 10,
+            backgroundColor: "#0F0F0F",
             borderTopWidth: 1,
-            borderTopColor: "#2D2D2D",
+            borderTopColor: "#1C1C1C",
             gap: 8,
           }}
         >
           <Pressable
             onPress={() => emojiSheetRef.current?.expand()}
-            className="w-9 h-9 items-center justify-center rounded-xl bg-[#2D2D2D]"
+            hitSlop={8}
+            style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}
           >
-            <Text style={{ fontSize: 18 }}>😊</Text>
+            <Text style={{ fontSize: 22 }}>😊</Text>
           </Pressable>
-          <TextInput
-            value={inputText}
-            onChangeText={setInputText}
-            placeholder="Écrivez un message..."
-            placeholderTextColor="#6B7280"
-            multiline
+
+          <View
             style={{
               flex: 1,
-              backgroundColor: "#2D2D2D",
-              borderRadius: 20,
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-              color: "#fff",
-              fontSize: 14,
-              maxHeight: 120,
+              backgroundColor: "#1A1A1A",
+              borderRadius: 22,
               borderWidth: 1,
-              borderColor: "#3D3D3D",
+              borderColor: "#2A2A2A",
+              paddingHorizontal: 16,
+              paddingVertical: 9,
+              minHeight: 44,
+              maxHeight: 120,
+              justifyContent: "center",
             }}
-          />
+          >
+            <TextInput
+              value={inputText}
+              onChangeText={setInputText}
+              placeholder="Message…"
+              placeholderTextColor="#4B5563"
+              multiline
+              style={{ color: "#FFFFFF", fontSize: 14, lineHeight: 20 }}
+            />
+          </View>
+
           <Pressable
             onPress={handleSend}
             disabled={!inputText.trim() || isSending}
-            className={`w-9 h-9 items-center justify-center rounded-full ${
-              inputText.trim() ? "bg-primary" : "bg-[#2D2D2D]"
-            }`}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              backgroundColor: inputText.trim() ? "#FF6B00" : "#252525",
+              alignItems: "center",
+              justifyContent: "center",
+              shadowColor: inputText.trim() ? "#FF6B00" : "transparent",
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.4,
+              shadowRadius: 8,
+              elevation: inputText.trim() ? 6 : 0,
+            }}
           >
             {isSending ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : (
-              <Text className="text-white font-bold text-base">→</Text>
+              <Ionicons name="send" size={17} color={inputText.trim() ? "#fff" : "#4B5563"} />
             )}
           </Pressable>
         </View>
       </KeyboardAvoidingView>
 
-      {/* Emoji picker sheet */}
+      {/* Emoji picker */}
       <BottomSheet
         ref={emojiSheetRef}
         index={-1}
         snapPoints={emojiSnapPoints}
         enablePanDownToClose
         backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: "#1E1E1E" }}
-        handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
+        backgroundStyle={{ backgroundColor: "#141414" }}
+        handleIndicatorStyle={{ backgroundColor: "#3D3D3D", width: 36 }}
       >
-        <View className="px-6 pt-2 pb-6">
-          <View className="flex-row flex-wrap gap-3 justify-center">
+        <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 16 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
             {EMOJIS.map((emoji) => (
               <Pressable
                 key={emoji}
                 onPress={() => handleEmoji(emoji)}
-                className="w-12 h-12 items-center justify-center bg-[#2D2D2D] rounded-xl"
+                style={({ pressed }) => ({
+                  width: 52,
+                  height: 52,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: pressed ? "#2D2D2D" : "#1E1E1E",
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: "#2A2A2A",
+                })}
               >
-                <Text style={{ fontSize: 24 }}>{emoji}</Text>
+                <Text style={{ fontSize: 26 }}>{emoji}</Text>
               </Pressable>
             ))}
           </View>
-        </View>
+        </BottomSheetScrollView>
       </BottomSheet>
 
       {/* Members sheet */}
@@ -323,35 +394,70 @@ export default function CoachConversationScreen() {
         snapPoints={membersSnapPoints}
         enablePanDownToClose
         backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: "#1E1E1E" }}
-        handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
+        backgroundStyle={{ backgroundColor: "#141414" }}
+        handleIndicatorStyle={{ backgroundColor: "#3D3D3D", width: 36 }}
       >
         <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}>
-          <Text className="text-white font-black italic uppercase tracking-tighter text-lg mb-4">
+          <Text
+            style={{
+              color: "#fff",
+              fontWeight: "900",
+              fontStyle: "italic",
+              textTransform: "uppercase",
+              fontSize: 16,
+              letterSpacing: -0.5,
+              marginBottom: 16,
+              marginTop: 4,
+            }}
+          >
             MEMBRES ({members.length})
           </Text>
           {members.map((m) => (
             <View
               key={m.id}
-              className="flex-row items-center bg-[#2D2D2D] rounded-xl px-4 py-3 mb-2"
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                backgroundColor: "#1E1E1E",
+                borderRadius: 14,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                marginBottom: 6,
+                borderWidth: 1,
+                borderColor: "#252525",
+              }}
             >
-              <View className="w-9 h-9 rounded-full bg-[#3D3D3D] items-center justify-center mr-3">
-                <Text className="text-white font-black text-xs">
-                  {m.name
-                    .split(" ")
-                    .slice(0, 2)
-                    .map((w) => w[0] ?? "")
-                    .join("")
-                    .toUpperCase()}
+              <View
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: "#2D2D2D",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginRight: 12,
+                }}
+              >
+                <Text style={{ color: "#9CA3AF", fontWeight: "900", fontSize: 12 }}>
+                  {m.name.split(" ").slice(0, 2).map((w) => w[0] ?? "").join("").toUpperCase()}
                 </Text>
               </View>
-              <View className="flex-1">
-                <Text className="text-white font-semibold text-sm">{m.name}</Text>
-                <Text className="text-gray-500 text-xs">{m.role_label}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: "#fff", fontWeight: "600", fontSize: 13 }}>{m.name}</Text>
+                <Text style={{ color: "#6B7280", fontSize: 11, marginTop: 1 }}>{m.role_label}</Text>
               </View>
               {m.is_current_user && (
-                <View className="bg-primary/20 rounded-lg px-2 py-0.5">
-                  <Text className="text-primary text-xs font-bold">Moi</Text>
+                <View
+                  style={{
+                    backgroundColor: "rgba(255,107,0,0.12)",
+                    borderWidth: 1,
+                    borderColor: "rgba(255,107,0,0.3)",
+                    borderRadius: 8,
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                  }}
+                >
+                  <Text style={{ color: "#FF6B00", fontSize: 11, fontWeight: "700" }}>Moi</Text>
                 </View>
               )}
             </View>

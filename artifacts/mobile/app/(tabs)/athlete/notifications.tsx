@@ -1,7 +1,7 @@
-import { useFocusEffect } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useFocusEffect } from "expo-router";
 import React, { useCallback } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   Text,
@@ -9,19 +9,19 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { EmptyState } from "@/components/EmptyState";
+import { ShimmerNotifRow } from "@/components/Shimmer";
 import { useAthleteNotifications } from "@/hooks/useNotifications";
 import { markAllAthleteNotificationsRead } from "@/lib/notifications-api";
 import type { AthleteNotification, AthleteNotifType } from "@/lib/types";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+// ─── Config ───────────────────────────────────────────────────────────────────
 
-const TYPE_CONFIG: Record<AthleteNotifType, { emoji: string; color: string; label: string }> = {
-  SEANCE: { emoji: "🏋️", color: "#FF6B00", label: "Séance" },
-  RAPPEL: { emoji: "⏰", color: "#F59E0B", label: "Rappel" },
-  OBJECTIF: { emoji: "🎯", color: "#10B981", label: "Objectif" },
-  INFO: { emoji: "ℹ️", color: "#6B7280", label: "Info" },
+const TYPE_CONFIG: Record<AthleteNotifType, { icon: React.ComponentProps<typeof Ionicons>["name"]; color: string; label: string }> = {
+  SEANCE: { icon: "barbell-outline", color: "#FF6B00", label: "Séance" },
+  RAPPEL: { icon: "alarm-outline", color: "#F59E0B", label: "Rappel" },
+  OBJECTIF: { icon: "trophy-outline", color: "#10B981", label: "Objectif" },
+  INFO: { icon: "information-circle-outline", color: "#6B7280", label: "Info" },
 };
 
 function formatRelative(dateStr: string): string {
@@ -36,89 +36,84 @@ function formatRelative(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 }
 
-function NotifRow({ notif }: { notif: AthleteNotification }) {
+// ─── Notification row ─────────────────────────────────────────────────────────
+
+function NotifRow({ notif, onPress }: { notif: AthleteNotification; onPress: () => void }) {
   const cfg = TYPE_CONFIG[notif.type] ?? TYPE_CONFIG.INFO;
+
   return (
-    <View
-      style={{
-        backgroundColor: notif.est_lu ? "#1E1E1E" : "#252525",
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: notif.est_lu ? "#2D2D2D" : "#3D3D3D",
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        marginBottom: 8,
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({
         flexDirection: "row",
         alignItems: "flex-start",
-      }}
+        backgroundColor: pressed ? "#202020" : notif.est_lu ? "#141414" : "#191919",
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: notif.est_lu ? "#1C1C1C" : "#252525",
+        borderLeftWidth: notif.est_lu ? 1 : 3,
+        borderLeftColor: notif.est_lu ? "#1C1C1C" : cfg.color,
+        paddingHorizontal: 14,
+        paddingVertical: 13,
+        marginBottom: 8,
+      })}
     >
-      {!notif.est_lu && (
-        <View
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: 3,
-            backgroundColor: cfg.color,
-            marginTop: 6,
-            marginRight: 10,
-          }}
-        />
-      )}
+      {/* Icon badge */}
       <View
         style={{
-          width: 36,
-          height: 36,
-          borderRadius: 10,
-          backgroundColor: cfg.color + "22",
+          width: 40,
+          height: 40,
+          borderRadius: 13,
+          backgroundColor: `${cfg.color}18`,
+          borderWidth: 1,
+          borderColor: `${cfg.color}30`,
           alignItems: "center",
           justifyContent: "center",
           marginRight: 12,
         }}
       >
-        <Text style={{ fontSize: 18 }}>{cfg.emoji}</Text>
+        <Ionicons name={cfg.icon} size={19} color={cfg.color} />
       </View>
+
+      {/* Content */}
       <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 5 }}>
           <View
             style={{
-              backgroundColor: cfg.color + "22",
+              backgroundColor: `${cfg.color}18`,
               borderRadius: 6,
-              paddingHorizontal: 6,
+              paddingHorizontal: 7,
               paddingVertical: 2,
               marginRight: 8,
             }}
           >
-            <Text style={{ color: cfg.color, fontSize: 10, fontWeight: "700" }}>{cfg.label}</Text>
+            <Text style={{ color: cfg.color, fontSize: 10, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.3 }}>
+              {cfg.label}
+            </Text>
           </View>
-          <Text style={{ color: "#6B7280", fontSize: 11 }}>{formatRelative(notif.date_creation)}</Text>
+          <Text style={{ color: "#4B5563", fontSize: 11 }}>{formatRelative(notif.date_creation)}</Text>
         </View>
         <Text
           style={{
-            color: notif.est_lu ? "#D1D5DB" : "#fff",
+            color: notif.est_lu ? "#9CA3AF" : "#F9FAFB",
             fontSize: 13,
-            lineHeight: 18,
-            fontWeight: notif.est_lu ? "400" : "600",
+            lineHeight: 19,
+            fontWeight: notif.est_lu ? "400" : "500",
           }}
         >
           {notif.message}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Screen
-// ---------------------------------------------------------------------------
+// ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function AthleteNotifications() {
-  const { notifications, unreadCount, isLoading, error, refetch } = useAthleteNotifications();
+  const { notifications, unreadCount, isLoading, error, refetch, markRead } = useAthleteNotifications();
 
-  useFocusEffect(
-    useCallback(() => {
-      void refetch();
-    }, [refetch])
-  );
+  useFocusEffect(useCallback(() => { void refetch(); }, [refetch]));
 
   async function handleMarkAllRead() {
     try {
@@ -130,56 +125,105 @@ export default function AthleteNotifications() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <View className="flex-row items-center justify-between px-6 pt-6 pb-3">
-        <View>
-          <Text className="text-white font-black italic uppercase tracking-tighter text-3xl">
-            NOTIFICATIONS
-          </Text>
-          {unreadCount > 0 && (
-            <Text className="text-gray-500 text-sm mt-0.5">
-              {unreadCount} non lu{unreadCount > 1 ? "es" : "e"}
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#121212" }}>
+      {/* Header */}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingHorizontal: 24,
+          paddingTop: 24,
+          paddingBottom: 16,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Pressable
+            onPress={() => router.replace("/(tabs)/athlete" as never)}
+            hitSlop={8}
+            style={({ pressed }) => ({
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              backgroundColor: pressed ? "#252525" : "#1A1A1A",
+              borderWidth: 1,
+              borderColor: "#2A2A2A",
+              alignItems: "center",
+              justifyContent: "center",
+            })}
+          >
+            <Ionicons name="arrow-back-outline" size={18} color="#9CA3AF" />
+          </Pressable>
+          <View>
+            <Text
+              style={{
+                color: "#FFFFFF",
+                fontWeight: "900",
+                fontStyle: "italic",
+                textTransform: "uppercase",
+                letterSpacing: -1,
+                fontSize: 30,
+              }}
+            >
+              NOTIFICATIONS
             </Text>
-          )}
+            {unreadCount > 0 && (
+              <Text style={{ color: "#6B7280", fontSize: 12, marginTop: 2 }}>
+                {unreadCount} non lu{unreadCount > 1 ? "es" : "e"}
+              </Text>
+            )}
+          </View>
         </View>
+
         {unreadCount > 0 && (
           <Pressable
             onPress={handleMarkAllRead}
-            className="bg-card-alt border border-border rounded-xl px-3 py-2"
+            style={({ pressed }) => ({
+              backgroundColor: pressed ? "#252525" : "#1A1A1A",
+              borderWidth: 1,
+              borderColor: "#2A2A2A",
+              borderRadius: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+            })}
           >
-            <Text className="text-gray-400 text-xs font-semibold">Tout lire</Text>
+            <Ionicons name="checkmark-done-outline" size={14} color="#9CA3AF" />
+            <Text style={{ color: "#9CA3AF", fontSize: 12, fontWeight: "600" }}>Tout lire</Text>
           </Pressable>
         )}
       </View>
 
-      {isLoading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color="#FF6B00" size="large" />
-        </View>
-      ) : error ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <Text className="text-white font-semibold mb-2">Impossible de charger</Text>
-          <Pressable onPress={refetch} className="bg-primary rounded-xl px-6 py-2 mt-2">
-            <Text className="text-white font-black text-xs uppercase">Réessayer</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <FlatList
-          data={notifications}
-          keyExtractor={(item) => String(item.id)}
-          renderItem={({ item }) => <NotifRow notif={item} />}
-          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 100 }}
-          ListEmptyComponent={
-            <View className="items-center py-16">
-              <Text className="text-5xl mb-4">🔔</Text>
-              <Text className="text-white font-semibold mb-1">Aucune notification</Text>
-              <Text className="text-gray-500 text-sm text-center">
-                Vos notifications apparaîtront ici
-              </Text>
-            </View>
-          }
-        />
-      )}
+      <FlatList
+        data={isLoading ? [] : notifications}
+        keyExtractor={(item) => String(item.id)}
+        renderItem={({ item }) => <NotifRow notif={item} onPress={() => { if (!item.est_lu) markRead(item.id); }} />}
+        contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 110 }}
+        ListHeaderComponent={
+          isLoading ? (
+            <View>{Array.from({ length: 5 }, (_, i) => <ShimmerNotifRow key={i} />)}</View>
+          ) : null
+        }
+        ListEmptyComponent={
+          !isLoading ? (
+            error ? (
+              <EmptyState
+                icon="⚠️"
+                title="Impossible de charger"
+                action={{ label: "Réessayer", onPress: refetch }}
+              />
+            ) : (
+              <EmptyState
+                icon="🔔"
+                title="Aucune notification"
+                subtitle="Vos notifications apparaîtront ici"
+              />
+            )
+          ) : null
+        }
+      />
     </SafeAreaView>
   );
 }

@@ -308,14 +308,16 @@ export default function WorkoutScreen() {
           .map((ex) => ({
             exercice_id: ex.exercice_id!,
             series_realisees: ex.series,
+            reps_realisees: parseInt(ex.reps, 10) || 0,
             poids_moyen: parseFloat(weights[ex.id] ?? "0") || 0,
           })),
       });
-      router.back();
+      router.replace("/(tabs)/athlete" as never);
     } catch (err) {
       setSaveError(
         (err as { message?: string })?.message ?? "Erreur lors de l'enregistrement."
       );
+    } finally {
       setIsSaving(false);
     }
   }
@@ -428,19 +430,43 @@ export default function WorkoutScreen() {
             <Text className="text-white font-black italic uppercase tracking-tighter text-2xl mb-1">
               {currentEx.nom}
             </Text>
-            <Text className="text-gray-500 text-sm mb-1">
+            <Text className="text-gray-500 text-sm mb-3">
               Série {currentSetIdx + 1} / {currentEx.series} — {currentEx.reps} reps
             </Text>
+
+            {/* Set progress dots — green=done, orange=current, gray=remaining */}
+            <View style={{ flexDirection: "row", gap: 6, marginBottom: 20 }}>
+              {Array.from({ length: currentEx.series }, (_, i) => (
+                <View
+                  key={i}
+                  style={{
+                    height: 6,
+                    borderRadius: 3,
+                    width: i < currentSetIdx ? 18 : i === currentSetIdx ? 26 : 10,
+                    backgroundColor:
+                      i < currentSetIdx ? "#22C55E" : i === currentSetIdx ? "#FF6B00" : "#2D2D2D",
+                  }}
+                />
+              ))}
+            </View>
+
             {currentEx.notes ? (
               <Text className="text-gray-500 text-xs italic mb-5">{currentEx.notes}</Text>
-            ) : (
-              <View className="mb-5" />
-            )}
+            ) : null}
 
             {/* Timer */}
             <View
               className="rounded-3xl p-8 items-center mb-6"
-              style={{ backgroundColor: phase === "WORK" ? "#0D2010" : "#200D00" }}
+              style={{
+                backgroundColor: phase === "WORK" ? "#0D2010" : "#200D00",
+                borderWidth: 1,
+                borderColor: phase === "WORK" ? "rgba(34,197,94,0.2)" : "rgba(255,107,0,0.2)",
+                shadowColor: phase === "WORK" ? "#22C55E" : "#FF6B00",
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.3,
+                shadowRadius: 20,
+                elevation: 6,
+              }}
             >
               <Text
                 style={{

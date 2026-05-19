@@ -21,9 +21,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { fetchExercices } from "@/lib/exercices-api";
+import { createExercice, fetchExercices } from "@/lib/exercices-api";
 import { fetchSeanceDetail, updateSeanceExercices } from "@/lib/programs-api";
-import type { Exercice, SeanceDetail, SeanceExerciceInput, SeanceExerciceItem } from "@/lib/types";
+import type { Exercice, ExerciceCategorie, SeanceDetail, SeanceExerciceInput, SeanceExerciceItem } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
 // Types locaux
@@ -201,7 +201,16 @@ function ExerciceForm({
 // Screen principal
 // ---------------------------------------------------------------------------
 
-type SheetMode = "picker" | "config";
+type SheetMode = "picker" | "config" | "create";
+
+const CATEGORIES: ExerciceCategorie[] = ["FORCE", "CARDIO", "SOUPLESSE", "ALTERO", "GYM"];
+const CATEGORIE_LABELS: Record<ExerciceCategorie, string> = {
+  FORCE: "Force",
+  CARDIO: "Cardio",
+  SOUPLESSE: "Souplesse",
+  ALTERO: "Haltérophilie",
+  GYM: "Gym",
+};
 
 export default function SeanceExercicesScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -228,6 +237,15 @@ export default function SeanceExercicesScreen() {
     repos: "60s",
   });
   const [editIndex, setEditIndex] = useState<number | null>(null);
+
+  const [createForm, setCreateForm] = useState({
+    nom: "",
+    categorie: "FORCE" as ExerciceCategorie,
+    muscle: "",
+    description: "",
+  });
+  const [isCreating, setIsCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const sheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ["60%", "90%"], []);
@@ -305,6 +323,38 @@ export default function SeanceExercicesScreen() {
     setSheetMode("config");
   }, []);
 
+  const openCreateForm = useCallback(() => {
+    setCreateForm({ nom: "", categorie: "FORCE", muscle: "", description: "" });
+    setCreateError(null);
+    setSheetMode("create");
+  }, []);
+
+  const handleCreateExo = useCallback(async () => {
+    if (!createForm.nom.trim()) {
+      setCreateError("Le nom est requis.");
+      return;
+    }
+    setIsCreating(true);
+    setCreateError(null);
+    try {
+      const newExo = await createExercice({
+        nom: createForm.nom.trim(),
+        categorie: createForm.categorie,
+        muscle: createForm.muscle.trim() || undefined,
+        description: createForm.description.trim() || undefined,
+      });
+      setAllExercices((prev) => [newExo, ...prev]);
+      setPendingExo(newExo);
+      setConfigValues({ series: "3", repetitions: "10", poids: "", repos: "60s" });
+      setEditIndex(null);
+      setSheetMode("config");
+    } catch {
+      setCreateError("Impossible de créer l'exercice. Réessayez.");
+    } finally {
+      setIsCreating(false);
+    }
+  }, [createForm]);
+
   const handleConfigChange = useCallback((key: string, val: string) => {
     setConfigValues((prev) => ({ ...prev, [key]: val }));
   }, []);
@@ -358,7 +408,7 @@ export default function SeanceExercicesScreen() {
         repos: d.repos,
         ordre: i + 1,
       }));
-      await updateSeanceExercices(seanceId, payload);
+      await updateSeanceExercices(seanceId, payload, seance?.titre);
       setIsDirty(false);
     } catch (err) {
       setSaveError(
@@ -367,7 +417,7 @@ export default function SeanceExercicesScreen() {
     } finally {
       setIsSaving(false);
     }
-  }, [draft, seanceId]);
+  }, [draft, seanceId, seance]);
 
   const renderBackdrop = useCallback(
     (props: Parameters<typeof BottomSheetBackdrop>[0]) => (
@@ -385,7 +435,15 @@ export default function SeanceExercicesScreen() {
     <SafeAreaView className="flex-1 bg-background">
       {/* Header */}
       <View className="flex-row items-center px-6 pt-6 pb-4">
-        <Pressable onPress={() => router.back()} className="mr-4" hitSlop={12}>
+        <Pressable
+          onPress={() =>
+            seance?.programme
+              ? router.push(`/(tabs)/coach/programmes/${seance.programme}` as never)
+              : router.push("/(tabs)/coach/programmes" as never)
+          }
+          className="mr-4"
+          hitSlop={12}
+        >
           <Text className="text-primary text-xl">←</Text>
         </Pressable>
         <View className="flex-1">
@@ -513,8 +571,27 @@ export default function SeanceExercicesScreen() {
                   fontSize: 14,
                   borderWidth: 1,
                   borderColor: "#3D3D3D",
+                  marginBottom: 10,
                 }}
               />
+              <Pressable
+                onPress={openCreateForm}
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  backgroundColor: pressed ? "#FF6B0022" : "#FF6B0015",
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: "#FF6B0040",
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                })}
+              >
+                <Text style={{ color: "#FF6B00", fontSize: 18, marginRight: 8 }}>+</Text>
+                <Text style={{ color: "#FF6B00", fontWeight: "700", fontSize: 13 }}>
+                  Créer un nouvel exercice
+                </Text>
+              </Pressable>
             </View>
             <BottomSheetFlatList
               data={filteredExos}
@@ -537,6 +614,93 @@ export default function SeanceExercicesScreen() {
               }
             />
           </>
+        ) : sheetMode === "create" ? (
+          <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 20 }}>
+              <Pressable onPress={() => setSheetMode("picker")} hitSlop={12}>
+                <Text className="text-primary text-xl mr-3">←</Text>
+              </Pressable>
+              <Text className="text-white font-black italic uppercase tracking-tighter text-base">
+                NOUVEL EXERCICE
+              </Text>
+            </View>
+
+            {createError && (
+              <View style={{ backgroundColor: "#7F1D1D40", borderWidth: 1, borderColor: "#EF444440", borderRadius: 10, padding: 10, marginBottom: 12 }}>
+                <Text style={{ color: "#F87171", fontSize: 13 }}>{createError}</Text>
+              </View>
+            )}
+
+            <View style={{ marginBottom: 14 }}>
+              <Text style={{ color: "#9CA3AF", fontSize: 12, marginBottom: 6 }}>Nom *</Text>
+              <TextInput
+                value={createForm.nom}
+                onChangeText={(v) => setCreateForm((f) => ({ ...f, nom: v }))}
+                placeholder="ex: Squat bulgare"
+                placeholderTextColor="#6B7280"
+                style={{ backgroundColor: "#2D2D2D", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: "#fff", fontSize: 14, borderWidth: 1, borderColor: "#3D3D3D" }}
+              />
+            </View>
+
+            <View style={{ marginBottom: 14 }}>
+              <Text style={{ color: "#9CA3AF", fontSize: 12, marginBottom: 6 }}>Catégorie</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {CATEGORIES.map((cat) => (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setCreateForm((f) => ({ ...f, categorie: cat }))}
+                    style={{
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      backgroundColor: createForm.categorie === cat ? "#FF6B0020" : "#2D2D2D",
+                      borderColor: createForm.categorie === cat ? "#FF6B00" : "#3D3D3D",
+                    }}
+                  >
+                    <Text style={{ color: createForm.categorie === cat ? "#FF6B00" : "#9CA3AF", fontSize: 13, fontWeight: "600" }}>
+                      {CATEGORIE_LABELS[cat]}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            <View style={{ marginBottom: 14 }}>
+              <Text style={{ color: "#9CA3AF", fontSize: 12, marginBottom: 6 }}>Muscle ciblé (optionnel)</Text>
+              <TextInput
+                value={createForm.muscle}
+                onChangeText={(v) => setCreateForm((f) => ({ ...f, muscle: v }))}
+                placeholder="ex: Quadriceps, Biceps..."
+                placeholderTextColor="#6B7280"
+                style={{ backgroundColor: "#2D2D2D", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: "#fff", fontSize: 14, borderWidth: 1, borderColor: "#3D3D3D" }}
+              />
+            </View>
+
+            <View style={{ marginBottom: 20 }}>
+              <Text style={{ color: "#9CA3AF", fontSize: 12, marginBottom: 6 }}>Description (optionnel)</Text>
+              <TextInput
+                value={createForm.description}
+                onChangeText={(v) => setCreateForm((f) => ({ ...f, description: v }))}
+                placeholder="Instructions, variantes..."
+                placeholderTextColor="#6B7280"
+                multiline
+                numberOfLines={3}
+                style={{ backgroundColor: "#2D2D2D", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: "#fff", fontSize: 14, borderWidth: 1, borderColor: "#3D3D3D", textAlignVertical: "top", minHeight: 72 }}
+              />
+            </View>
+
+            <Pressable
+              onPress={handleCreateExo}
+              disabled={isCreating}
+              style={{ backgroundColor: "#FF6B00", borderRadius: 14, paddingVertical: 14, alignItems: "center", opacity: isCreating ? 0.6 : 1 }}
+            >
+              {isCreating
+                ? <ActivityIndicator color="#fff" size="small" />
+                : <Text style={{ color: "#fff", fontWeight: "900", fontStyle: "italic", textTransform: "uppercase", fontSize: 14, letterSpacing: -0.5 }}>CRÉER ET CONFIGURER</Text>
+              }
+            </Pressable>
+          </BottomSheetScrollView>
         ) : (
           <BottomSheetScrollView
             contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}

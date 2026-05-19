@@ -1,3 +1,4 @@
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 
@@ -67,6 +68,9 @@ export function useAthleteDashboard(): AthleteDashboardState {
     });
     return () => subscription.remove();
   }, [load]);
+
+  // Reload when tab is focused (e.g. coach planned a session and athlete switches tab)
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   return { stats, seances, programme, isLoading, error, refetch: load };
 }

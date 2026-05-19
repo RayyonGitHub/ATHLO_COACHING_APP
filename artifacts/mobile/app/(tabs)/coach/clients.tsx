@@ -2,9 +2,11 @@ import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
+import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -21,55 +23,214 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useClients } from "@/hooks/useClients";
+import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/lib/clients-api";
-import type { Client, OfferType } from "@/lib/types";
+import type { Client, CoachProfile, OfferType } from "@/lib/types";
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
+// ─── Constants ────────────────────────────────────────────────────────────────
 
-const OFFER_TYPES: { value: OfferType; label: string }[] = [
-  { value: "seance", label: "Séance" },
-  { value: "pack", label: "Pack" },
-  { value: "abonnement", label: "Abonnement" },
+const ACCENT = "#FF6B00";
+
+const OFFER_TYPES: { value: OfferType; label: string; suffix: string }[] = [
+  { value: "seance", label: "Séance", suffix: "" },
+  { value: "pack", label: "Pack", suffix: "" },
+  { value: "abonnement", label: "Abonnement", suffix: "/mois" },
 ];
 
-// ---------------------------------------------------------------------------
-// Client row
-// ---------------------------------------------------------------------------
+const OFFER_COLORS: Record<string, string> = {
+  seance: "#FF6B00",
+  pack: "#6366F1",
+  abonnement: "#22C55E",
+};
 
-function ClientRow({ client }: { client: Client }) {
-  const initials =
-    ((client.prenom?.[0] ?? "") + (client.nom?.[0] ?? "")).toUpperCase() || "?";
+const AVATAR_PALETTE = [
+  "#FF6B00", "#6366F1", "#22C55E", "#F59E0B",
+  "#EC4899", "#06B6D4", "#8B5CF6", "#EF4444",
+];
 
+function avatarColor(name: string): string {
+  const code = (name.charCodeAt(0) ?? 0) + (name.charCodeAt(1) ?? 0);
+  return AVATAR_PALETTE[code % AVATAR_PALETTE.length] ?? ACCENT;
+}
+
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+
+function Skeleton({ h }: { h: number }) {
+  const anim = useRef(new Animated.Value(0.35)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, { toValue: 0.85, duration: 850, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0.35, duration: 850, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim]);
   return (
-    <Pressable
-      onPress={() => router.push(`/(tabs)/coach/clients/${client.id}`)}
-      className="flex-row items-center bg-card border border-border rounded-2xl px-4 py-3 mb-2"
-    >
-      <View className="w-10 h-10 rounded-full bg-primary/20 items-center justify-center mr-3">
-        <Text className="text-primary font-black text-sm">{initials}</Text>
-      </View>
-      <View className="flex-1">
-        <Text className="text-white font-semibold text-sm">
-          {client.prenom} {client.nom}
-        </Text>
-        <Text className="text-gray-500 text-xs mt-0.5">{client.email}</Text>
-        {client.telephone ? (
-          <Text className="text-gray-600 text-xs">{client.telephone}</Text>
-        ) : null}
-      </View>
-      <Text className="text-gray-600 text-xl">›</Text>
-    </Pressable>
+    <Animated.View
+      style={{
+        width: "100%",
+        height: h,
+        borderRadius: 18,
+        backgroundColor: "#1A1A1A",
+        opacity: anim,
+        marginBottom: 10,
+      }}
+    />
   );
 }
 
-// ---------------------------------------------------------------------------
-// Main screen
-// ---------------------------------------------------------------------------
+// ─── Client card ──────────────────────────────────────────────────────────────
+
+function ClientCard({ client, index }: { client: Client; index: number }) {
+  const initials =
+    ((client.prenom?.[0] ?? "") + (client.nom?.[0] ?? "")).toUpperCase() || "?";
+  const fullName = `${client.prenom ?? ""} ${client.nom ?? ""}`.trim();
+  const accentColor = avatarColor(fullName);
+  const offerKey = (client as Client & { offer_type?: string }).offer_type ?? "";
+  const offerColor = OFFER_COLORS[offerKey] ?? "#6B7280";
+
+  const slideAnim = useRef(new Animated.Value(24)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const delay = index * 55;
+    Animated.parallel([
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 320,
+        delay,
+        useNativeDriver: true,
+      }),
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 280,
+        delay,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [index, slideAnim, fadeAnim]);
+
+  return (
+    <Animated.View
+      style={{
+        opacity: fadeAnim,
+        transform: [{ translateY: slideAnim }],
+        marginBottom: 10,
+      }}
+    >
+      <Pressable
+        onPress={() => router.push(`/(tabs)/coach/clients/${client.id}` as never)}
+        style={({ pressed }) => ({
+          backgroundColor: pressed ? "#1C1C1C" : "#141414",
+          borderRadius: 18,
+          borderWidth: 1,
+          borderColor: pressed ? accentColor + "40" : "#1E1E1E",
+          flexDirection: "row",
+          alignItems: "center",
+          padding: 16,
+          gap: 14,
+        })}
+      >
+        {/* Avatar */}
+        <View
+          style={{
+            width: 50,
+            height: 50,
+            borderRadius: 16,
+            backgroundColor: accentColor + "18",
+            borderWidth: 1.5,
+            borderColor: accentColor + "35",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text
+            style={{
+              color: accentColor,
+              fontSize: 17,
+              fontWeight: "900",
+              fontStyle: "italic",
+              letterSpacing: -0.5,
+            }}
+          >
+            {initials}
+          </Text>
+        </View>
+
+        {/* Info */}
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text
+            style={{
+              color: "#FFFFFF",
+              fontWeight: "800",
+              fontSize: 14,
+              letterSpacing: -0.2,
+            }}
+          >
+            {client.prenom} {client.nom}
+          </Text>
+          <Text
+            style={{ color: "#6B7280", fontSize: 12 }}
+            numberOfLines={1}
+          >
+            {client.email}
+          </Text>
+          {offerKey ? (
+            <View
+              style={{
+                alignSelf: "flex-start",
+                backgroundColor: offerColor + "15",
+                borderWidth: 1,
+                borderColor: offerColor + "35",
+                borderRadius: 6,
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+                marginTop: 3,
+              }}
+            >
+              <Text
+                style={{
+                  color: offerColor,
+                  fontSize: 10,
+                  fontWeight: "700",
+                  textTransform: "uppercase",
+                  letterSpacing: 0.5,
+                }}
+              >
+                {offerKey}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Arrow */}
+        <View
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: 8,
+            backgroundColor: "#1E1E1E",
+            borderWidth: 1,
+            borderColor: "#2A2A2A",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Ionicons name="arrow-forward" size={12} color="#4B5563" />
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+// ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function ClientsScreen() {
   const { clients, isLoading, error, refetch } = useClients();
+  const { profile } = useAuth();
+  const tarifs = (profile as CoachProfile | null)?.offres_tarifs ?? {};
   const [search, setSearch] = useState("");
 
   // Form state
@@ -78,8 +239,15 @@ export default function ClientsScreen() {
   const [email, setEmail] = useState("");
   const [telephone, setTelephone] = useState("");
   const [offerType, setOfferType] = useState<OfferType>("seance");
+  const [price, setPrice] = useState<string>("");
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Auto-fill price when offer type changes
+  const getDefaultPrice = useCallback((type: OfferType): string => {
+    const val = tarifs[type];
+    return val && val > 0 ? String(val) : "";
+  }, [tarifs]);
 
   // Toast
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -117,9 +285,10 @@ export default function ClientsScreen() {
     setEmail("");
     setTelephone("");
     setOfferType("seance");
+    setPrice(getDefaultPrice("seance"));
     setFormError(null);
     sheetRef.current?.expand();
-  }, []);
+  }, [getDefaultPrice]);
 
   const handleCreate = useCallback(async () => {
     if (!prenom.trim() || !nom.trim() || !email.trim()) {
@@ -129,19 +298,20 @@ export default function ClientsScreen() {
     setIsSaving(true);
     setFormError(null);
     try {
+      const parsedPrice = parseFloat(price.replace(",", "."));
       await createClient({
         prenom: prenom.trim(),
         nom: nom.trim(),
         email: email.trim(),
         telephone: telephone.trim() || undefined,
         offer_type: offerType,
+        amount: isNaN(parsedPrice) || parsedPrice <= 0 ? undefined : parsedPrice,
       });
       sheetRef.current?.close();
       refetch();
       showToast("Invitation envoyée ✓");
     } catch (err) {
       const msg = (err as { message?: string })?.message ?? "";
-      // Backend explicitly says email is taken — give a targeted hint
       if (msg.toLowerCase().includes("email") && msg.toLowerCase().includes("existe")) {
         setFormError("Cet email est déjà associé à un compte. Utilisez une adresse différente.");
       } else {
@@ -150,7 +320,7 @@ export default function ClientsScreen() {
     } finally {
       setIsSaving(false);
     }
-  }, [prenom, nom, email, telephone, offerType, refetch, showToast]);
+  }, [prenom, nom, email, telephone, offerType, price, refetch, showToast]);
 
   const renderBackdrop = useCallback(
     (props: Parameters<typeof BottomSheetBackdrop>[0]) => (
@@ -166,80 +336,242 @@ export default function ClientsScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      {/* Header */}
-      <View className="px-6 pt-6 pb-3">
-        <Text className="text-white font-black italic uppercase tracking-tighter text-3xl mb-4">
-          MES CLIENTS
-        </Text>
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Rechercher un client…"
-          placeholderTextColor="#6B7280"
+
+      {/* ─── Header ──────────────────────────────────────────────────────── */}
+      <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16 }}>
+        <View
           style={{
-            backgroundColor: "#1E1E1E",
-            borderRadius: 12,
-            paddingHorizontal: 14,
-            paddingVertical: 10,
-            color: "#fff",
-            fontSize: 14,
-            borderWidth: 1,
-            borderColor: "#2D2D2D",
+            flexDirection: "row",
+            alignItems: "flex-end",
+            justifyContent: "space-between",
           }}
-        />
+        >
+          <View>
+            <Text
+              style={{
+                color: "#FFFFFF",
+                fontWeight: "900",
+                fontSize: 28,
+                fontStyle: "italic",
+                textTransform: "uppercase",
+                letterSpacing: -1,
+                lineHeight: 30,
+              }}
+            >
+              CLIENTS
+            </Text>
+          </View>
+
+          {!isLoading && clients.length > 0 && (
+            <View
+              style={{
+                backgroundColor: ACCENT + "16",
+                borderWidth: 1,
+                borderColor: ACCENT + "32",
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                marginBottom: 2,
+              }}
+            >
+              <Text
+                style={{
+                  color: ACCENT,
+                  fontSize: 14,
+                  fontWeight: "900",
+                  fontStyle: "italic",
+                }}
+              >
+                {clients.length}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {/* Search bar */}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            backgroundColor: "#111111",
+            borderWidth: 1,
+            borderColor: "#222222",
+            borderRadius: 14,
+            paddingHorizontal: 14,
+            paddingVertical: 11,
+            marginTop: 16,
+            gap: 10,
+          }}
+        >
+          <Ionicons name="search-outline" size={15} color="#4B5563" />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Rechercher un client…"
+            placeholderTextColor="#383838"
+            style={{ flex: 1, color: "#FFFFFF", fontSize: 13, fontWeight: "500" }}
+          />
+          {search.length > 0 && (
+            <Pressable onPress={() => setSearch("")} hitSlop={10}>
+              <Ionicons name="close-circle" size={16} color="#4B5563" />
+            </Pressable>
+          )}
+        </View>
       </View>
 
+      {/* ─── Content ─────────────────────────────────────────────────────── */}
       {error ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <Text className="text-white font-semibold mb-2">Impossible de charger</Text>
-          <Text className="text-gray-500 text-sm text-center mb-4">{error}</Text>
-          <Pressable onPress={refetch} className="bg-primary rounded-xl px-6 py-2">
-            <Text className="text-white font-black text-xs uppercase">Réessayer</Text>
+        <View
+          style={{
+            flex: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 32,
+          }}
+        >
+          <View
+            style={{
+              width: 60,
+              height: 60,
+              borderRadius: 18,
+              backgroundColor: "#141414",
+              borderWidth: 1,
+              borderColor: "#242424",
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: 16,
+            }}
+          >
+            <Ionicons name="cloud-offline-outline" size={26} color="#4B5563" />
+          </View>
+          <Text
+            style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 15, marginBottom: 8 }}
+          >
+            Impossible de charger
+          </Text>
+          <Text
+            style={{
+              color: "#6B7280",
+              fontSize: 13,
+              textAlign: "center",
+              marginBottom: 24,
+              lineHeight: 18,
+            }}
+          >
+            {error}
+          </Text>
+          <Pressable
+            onPress={refetch}
+            style={{
+              backgroundColor: ACCENT,
+              borderRadius: 12,
+              paddingHorizontal: 28,
+              paddingVertical: 12,
+            }}
+          >
+            <Text
+              style={{
+                color: "#FFFFFF",
+                fontWeight: "900",
+                fontSize: 12,
+                textTransform: "uppercase",
+                letterSpacing: 0.5,
+              }}
+            >
+              Réessayer
+            </Text>
           </Pressable>
+        </View>
+      ) : isLoading ? (
+        <View style={{ paddingHorizontal: 24 }}>
+          <Skeleton h={82} />
+          <Skeleton h={82} />
+          <Skeleton h={82} />
+          <Skeleton h={82} />
         </View>
       ) : (
         <FlatList
           data={filtered}
           keyExtractor={(item) => String(item.id)}
-          renderItem={({ item }) => <ClientRow client={item} />}
+          renderItem={({ item, index }) => (
+            <ClientCard client={item} index={index} />
+          )}
           contentContainerStyle={{
             paddingHorizontal: 24,
             paddingTop: 4,
-            paddingBottom: 100,
+            paddingBottom: 110,
           }}
-          refreshing={isLoading}
+          refreshing={false}
           onRefresh={refetch}
           ListEmptyComponent={
-            !isLoading ? (
-              <View className="items-center py-16">
-                <Text className="text-5xl mb-4">👤</Text>
-                <Text className="text-white font-semibold mb-1">
-                  {search ? "Aucun résultat" : "Aucun client"}
-                </Text>
-                <Text className="text-gray-500 text-sm text-center">
-                  {search
-                    ? "Essayez un autre nom ou email"
-                    : "Invitez votre premier client avec le bouton +"}
-                </Text>
+            <View style={{ alignItems: "center", paddingVertical: 64 }}>
+              <View
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 20,
+                  backgroundColor: "#141414",
+                  borderWidth: 1,
+                  borderColor: "#222222",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginBottom: 16,
+                }}
+              >
+                <Ionicons name="people-outline" size={28} color="#4B5563" />
               </View>
-            ) : null
+              <Text
+                style={{
+                  color: "#FFFFFF",
+                  fontWeight: "700",
+                  fontSize: 15,
+                  marginBottom: 6,
+                }}
+              >
+                {search.trim() ? "Aucun résultat" : "Aucun client"}
+              </Text>
+              <Text
+                style={{
+                  color: "#6B7280",
+                  fontSize: 13,
+                  textAlign: "center",
+                  lineHeight: 18,
+                }}
+              >
+                {search.trim()
+                  ? `Aucun client ne correspond à "${search}"`
+                  : "Invitez votre premier client avec le bouton +"}
+              </Text>
+            </View>
           }
         />
       )}
 
-      {/* FAB */}
+      {/* ─── FAB ─────────────────────────────────────────────────────────── */}
       <Pressable
         onPress={openSheet}
-        style={{ position: "absolute", bottom: 24, right: 24 }}
-        className="w-14 h-14 rounded-full bg-primary items-center justify-center"
         hitSlop={8}
+        style={{
+          position: "absolute",
+          bottom: 28,
+          right: 24,
+          width: 52,
+          height: 52,
+          borderRadius: 16,
+          backgroundColor: ACCENT,
+          alignItems: "center",
+          justifyContent: "center",
+          shadowColor: ACCENT,
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.5,
+          shadowRadius: 18,
+          elevation: 12,
+        }}
       >
-        <Text className="text-white text-3xl font-light" style={{ lineHeight: 36 }}>
-          +
-        </Text>
+        <Ionicons name="person-add-outline" size={22} color="#FFFFFF" />
       </Pressable>
 
-      {/* Toast */}
+      {/* ─── Toast ───────────────────────────────────────────────────────── */}
       {toastMsg ? (
         <Animated.View
           style={{
@@ -248,110 +580,198 @@ export default function ClientsScreen() {
             left: 24,
             right: 24,
             opacity: toastOpacity,
+            backgroundColor: "#111111",
+            borderWidth: 1,
+            borderColor: "#22C55E35",
+            borderRadius: 14,
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
           }}
-          className="bg-[#22C55E] rounded-xl px-4 py-3 items-center"
         >
-          <Text className="text-white font-semibold text-sm">{toastMsg}</Text>
+          <View
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 8,
+              backgroundColor: "#22C55E18",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons name="checkmark" size={16} color="#22C55E" />
+          </View>
+          <Text style={{ color: "#FFFFFF", fontWeight: "600", fontSize: 13, flex: 1 }}>
+            {toastMsg}
+          </Text>
         </Animated.View>
       ) : null}
 
-      {/* Creation BottomSheet */}
+      {/* ─── Creation BottomSheet ─────────────────────────────────────────── */}
       <BottomSheet
         ref={sheetRef}
         index={-1}
         snapPoints={snapPoints}
         enablePanDownToClose
         backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: "#1E1E1E" }}
-        handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
+        backgroundStyle={{ backgroundColor: "#0E0E0E" }}
+        handleIndicatorStyle={{ backgroundColor: "#2D2D2D" }}
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
       >
         <BottomSheetScrollView
-          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 48 }}
         >
-          <Text className="text-white font-black italic uppercase tracking-tighter text-xl mb-6">
-            INVITER UN CLIENT
-          </Text>
+          {/* Sheet title */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              paddingTop: 8,
+              marginBottom: 24,
+            }}
+          >
+            <View
+              style={{ width: 3, height: 22, backgroundColor: ACCENT, borderRadius: 2 }}
+            />
+            <Text
+              style={{
+                color: "#FFFFFF",
+                fontWeight: "900",
+                fontSize: 18,
+                fontStyle: "italic",
+                textTransform: "uppercase",
+                letterSpacing: -0.5,
+              }}
+            >
+              INVITER UN CLIENT
+            </Text>
+          </View>
 
+          {/* Error */}
           {formError && (
-            <View className="bg-red-900/40 border border-red-700 rounded-xl px-4 py-3 mb-4">
-              <Text className="text-red-400 text-sm">{formError}</Text>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+                backgroundColor: "rgba(239,68,68,0.07)",
+                borderWidth: 1,
+                borderColor: "rgba(239,68,68,0.22)",
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                marginBottom: 16,
+              }}
+            >
+              <Ionicons name="alert-circle-outline" size={16} color="#EF4444" />
+              <Text style={{ color: "#EF4444", fontSize: 13, flex: 1 }}>
+                {formError}
+              </Text>
             </View>
           )}
 
-          {/* Prénom */}
-          <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-1.5">Prénom *</Text>
-            <TextInput
-              value={prenom}
-              onChangeText={setPrenom}
-              placeholder="ex: Marie"
-              placeholderTextColor="#6B7280"
-              style={inputStyle}
-            />
-          </View>
-
-          {/* Nom */}
-          <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-1.5">Nom *</Text>
-            <TextInput
-              value={nom}
-              onChangeText={setNom}
-              placeholder="ex: Martin"
-              placeholderTextColor="#6B7280"
-              style={inputStyle}
-            />
+          {/* Prénom + Nom side by side */}
+          <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={sheetLabel}>Prénom *</Text>
+              <TextInput
+                value={prenom}
+                onChangeText={setPrenom}
+                placeholder="Marie"
+                placeholderTextColor="#333333"
+                style={sheetInput}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={sheetLabel}>Nom *</Text>
+              <TextInput
+                value={nom}
+                onChangeText={setNom}
+                placeholder="Martin"
+                placeholderTextColor="#333333"
+                style={sheetInput}
+              />
+            </View>
           </View>
 
           {/* Email */}
-          <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-1.5">Email *</Text>
+          <View style={{ marginBottom: 14 }}>
+            <Text style={sheetLabel}>Email *</Text>
             <TextInput
               value={email}
               onChangeText={setEmail}
-              placeholder="ex: marie@email.com"
-              placeholderTextColor="#6B7280"
+              placeholder="marie@email.com"
+              placeholderTextColor="#333333"
               keyboardType="email-address"
               autoCapitalize="none"
-              style={inputStyle}
+              style={sheetInput}
             />
           </View>
 
           {/* Téléphone */}
-          <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-1.5">Téléphone</Text>
+          <View style={{ marginBottom: 20 }}>
+            <Text style={sheetLabel}>Téléphone</Text>
             <TextInput
               value={telephone}
               onChangeText={setTelephone}
-              placeholder="ex: 06 12 34 56 78"
-              placeholderTextColor="#6B7280"
+              placeholder="06 12 34 56 78"
+              placeholderTextColor="#333333"
               keyboardType="phone-pad"
-              style={inputStyle}
+              style={sheetInput}
             />
           </View>
 
           {/* Type d'offre */}
-          <View className="mb-6">
-            <Text className="text-gray-400 text-xs mb-2">Type d'offre</Text>
-            <View className="flex-row gap-2">
+          <View style={{ marginBottom: 14 }}>
+            <Text style={sheetLabel}>Type d'offre</Text>
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
               {OFFER_TYPES.map((o) => {
                 const active = offerType === o.value;
+                const oc = OFFER_COLORS[o.value] ?? "#6B7280";
+                const defaultVal = tarifs[o.value];
+                const priceStr = defaultVal && defaultVal > 0
+                  ? `${defaultVal}€${o.suffix}`
+                  : "—";
                 return (
                   <Pressable
                     key={o.value}
-                    onPress={() => setOfferType(o.value)}
-                    className="flex-1 rounded-xl py-2.5 border items-center"
+                    onPress={() => {
+                      setOfferType(o.value);
+                      setPrice(getDefaultPrice(o.value));
+                    }}
                     style={{
-                      borderColor: active ? "#FF6B00" : "#3D3D3D",
-                      backgroundColor: active ? "#FF6B0020" : "#2D2D2D",
+                      flex: 1,
+                      borderRadius: 12,
+                      paddingVertical: 10,
+                      paddingHorizontal: 4,
+                      alignItems: "center",
+                      borderWidth: 1,
+                      borderColor: active ? oc + "55" : "#242424",
+                      backgroundColor: active ? oc + "12" : "#161616",
+                      gap: 4,
                     }}
                   >
                     <Text
-                      className="text-xs font-bold"
-                      style={{ color: active ? "#FF6B00" : "#9CA3AF" }}
+                      style={{
+                        color: active ? oc : "#6B7280",
+                        fontSize: 12,
+                        fontWeight: "700",
+                      }}
                     >
                       {o.label}
+                    </Text>
+                    <Text
+                      style={{
+                        color: active ? oc : "#4B5563",
+                        fontSize: 11,
+                        fontWeight: "600",
+                      }}
+                    >
+                      {priceStr}
                     </Text>
                   </Pressable>
                 );
@@ -359,15 +779,70 @@ export default function ClientsScreen() {
             </View>
           </View>
 
+          {/* Prix personnalisé */}
+          <View style={{ marginBottom: 24 }}>
+            <Text style={sheetLabel}>Prix (€)</Text>
+            <View style={{ position: "relative" }}>
+              <TextInput
+                value={price}
+                onChangeText={setPrice}
+                placeholder={`Tarif par défaut`}
+                placeholderTextColor="#333333"
+                keyboardType="decimal-pad"
+                style={[sheetInput, { paddingRight: 40 }]}
+              />
+              <View
+                style={{
+                  position: "absolute",
+                  right: 14,
+                  top: 0,
+                  bottom: 0,
+                  justifyContent: "center",
+                }}
+              >
+                <Text style={{ color: "#4B5563", fontSize: 14, fontWeight: "700" }}>€</Text>
+              </View>
+            </View>
+            {tarifs[offerType] ? (
+              <Text style={{ color: "#4B5563", fontSize: 11, marginTop: 5 }}>
+                Tarif configuré : {tarifs[offerType]}€{OFFER_TYPES.find(o => o.value === offerType)?.suffix ?? ""}
+              </Text>
+            ) : (
+              <Text style={{ color: "#4B5563", fontSize: 11, marginTop: 5 }}>
+                Aucun tarif configuré pour ce type — définissez-en un dans votre profil.
+              </Text>
+            )}
+          </View>
+
+          {/* Submit */}
           <Pressable
             onPress={handleCreate}
             disabled={isSaving}
-            className={`bg-primary rounded-xl py-4 items-center ${isSaving ? "opacity-60" : ""}`}
+            style={{
+              backgroundColor: isSaving ? ACCENT + "70" : ACCENT,
+              borderRadius: 14,
+              paddingVertical: 16,
+              alignItems: "center",
+              shadowColor: ACCENT,
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: isSaving ? 0 : 0.35,
+              shadowRadius: 14,
+              elevation: isSaving ? 0 : 7,
+            }}
           >
             {isSaving ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
+              <Text
+                style={{
+                  color: "#FFFFFF",
+                  fontWeight: "900",
+                  fontSize: 13,
+                  fontStyle: "italic",
+                  textTransform: "uppercase",
+                  letterSpacing: 0.5,
+                }}
+              >
                 ENVOYER L'INVITATION
               </Text>
             )}
@@ -378,13 +853,25 @@ export default function ClientsScreen() {
   );
 }
 
-const inputStyle = {
-  backgroundColor: "#2D2D2D",
+// ─── Shared sheet styles ──────────────────────────────────────────────────────
+
+const sheetLabel = {
+  color: "#6B7280",
+  fontSize: 11,
+  fontWeight: "700" as const,
+  textTransform: "uppercase" as const,
+  letterSpacing: 1,
+  marginBottom: 8,
+};
+
+const sheetInput = {
+  backgroundColor: "#141414",
   borderRadius: 12,
-  paddingHorizontal: 12,
-  paddingVertical: 12,
-  color: "#fff",
+  paddingHorizontal: 14,
+  paddingVertical: 14,
+  color: "#FFFFFF",
   fontSize: 14,
+  fontWeight: "500" as const,
   borderWidth: 1,
-  borderColor: "#3D3D3D",
+  borderColor: "#222222",
 } as const;

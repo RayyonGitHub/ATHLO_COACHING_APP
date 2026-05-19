@@ -4,6 +4,7 @@ import { fetchAthleteStats } from "@/lib/athlete-api";
 import { fetchActivities } from "@/lib/integrations-api";
 import type { AthleteStats, ExternalActivity } from "@/lib/types";
 
+
 export interface CardioPoint {
   label: string;
   value: number;

@@ -2,6 +2,7 @@ import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
+import { useFocusEffect } from "expo-router";
 import React, {
   useCallback,
   useEffect,
@@ -187,6 +188,8 @@ export default function AthleteCalendar() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   // ---------------------------------------------------------------------------
   // Computed

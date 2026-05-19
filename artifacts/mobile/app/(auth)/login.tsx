@@ -1,25 +1,26 @@
 import { Link } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  Image,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
 import { useAuth } from "@/context/AuthContext";
+import { Button } from "@/components/ui/Button";
+import { Input, PasswordInput } from "@/components/ui/Input";
+import { colors, spacing } from "@/components/ui/design-tokens";
 
 export default function LoginScreen() {
   const { login } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,93 +40,166 @@ export default function LoginScreen() {
     }
   }
 
+  // ─── Mount animation ────────────────────────────────────────────────────────
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(anim, { toValue: 1, duration: 700, useNativeDriver: true }).start();
+  }, [anim]);
+
+  const logoOpacity = anim;
+  const logoTranslate = anim.interpolate({ inputRange: [0, 1], outputRange: [-20, 0] });
+  const cardOpacity = anim.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 0, 1] });
+  const cardTranslate = anim.interpolate({ inputRange: [0, 1], outputRange: [32, 0] });
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      className="flex-1 bg-background-deep"
+      style={{ flex: 1, backgroundColor: colors.bgDeep }}
     >
       <ScrollView
         contentContainerStyle={{ flexGrow: 1 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View className="flex-1 justify-center px-6 py-12">
-          {/* Logo */}
-          <View className="items-center mb-12">
-            <Image
-              source={require("../../assets/logo.png")}
-              style={{ width: 88, height: 88 }}
-              resizeMode="contain"
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "center",
+            paddingHorizontal: spacing.xl,
+            paddingVertical: spacing.xxxl,
+          }}
+        >
+          {/* ─── Logo block ──────────────────────────────────────────────── */}
+          <Animated.View
+            style={{
+              alignItems: "center",
+              marginBottom: spacing.xxl,
+              opacity: logoOpacity,
+              transform: [{ translateY: logoTranslate }],
+            }}
+          >
+            {/* Wordmark — "ATHL" white + "O" orange */}
+            <View style={{ flexDirection: "row", alignItems: "baseline" }}>
+              <Text
+                style={{
+                  color: colors.textPrimary,
+                  fontWeight: "900",
+                  fontSize: 52,
+                  fontStyle: "italic",
+                  textTransform: "uppercase",
+                  letterSpacing: -2,
+                }}
+              >
+                ATHL
+              </Text>
+              <Text
+                style={{
+                  color: colors.accent,
+                  fontWeight: "900",
+                  fontSize: 52,
+                  fontStyle: "italic",
+                  textTransform: "uppercase",
+                  letterSpacing: -2,
+                }}
+              >
+                O
+              </Text>
+            </View>
+
+            {/* Tagline */}
+            <Text
+              style={{
+                color: colors.textMuted,
+                fontSize: 11,
+                textTransform: "uppercase",
+                letterSpacing: 4,
+                marginTop: spacing.xs,
+              }}
+            >
+              FORGE TON FUTUR
+            </Text>
+
+            {/* Divider */}
+            <View
+              style={{
+                width: "100%",
+                height: 1,
+                backgroundColor: colors.border,
+                marginTop: spacing.xl,
+              }}
             />
-            <Text className="text-white font-black italic uppercase tracking-tighter text-4xl mt-4">
-              ATHLO
-            </Text>
-            <Text className="text-gray-400 text-sm mt-1">
-              Votre coach sportif de poche
-            </Text>
-          </View>
+          </Animated.View>
 
-          {/* Card */}
-          <View className="bg-card rounded-3xl p-6 border border-border">
-            <Text className="text-white font-black italic uppercase tracking-tighter text-2xl mb-6">
-              CONNEXION
-            </Text>
-
+          {/* ─── Form card ───────────────────────────────────────────────── */}
+          <Animated.View
+            style={{
+              backgroundColor: colors.card,
+              borderRadius: 24,
+              padding: spacing.xxl,
+              borderWidth: 1,
+              borderColor: colors.border,
+              opacity: cardOpacity,
+              transform: [{ translateY: cardTranslate }],
+            }}
+          >
             {/* Error banner */}
-            {error && (
-              <View className="bg-red-900/40 border border-red-700 rounded-xl px-4 py-3 mb-4">
-                <Text className="text-red-400 text-sm">{error}</Text>
+            {error ? (
+              <View
+                style={{
+                  backgroundColor: "rgba(239,68,68,0.10)",
+                  borderWidth: 1,
+                  borderColor: "rgba(239,68,68,0.35)",
+                  borderRadius: 12,
+                  paddingHorizontal: spacing.md,
+                  paddingVertical: spacing.sm + 2,
+                  marginBottom: spacing.lg,
+                  flexDirection: "row",
+                  alignItems: "flex-start",
+                  gap: spacing.sm,
+                }}
+              >
+                <Ionicons name="alert-circle-outline" size={16} color="#FCA5A5" />
+                <Text style={{ color: "#FCA5A5", fontSize: 13, flex: 1, lineHeight: 18 }}>
+                  {error}
+                </Text>
               </View>
-            )}
+            ) : null}
 
             {/* Email */}
-            <View className="mb-4">
-              <Text className="text-gray-400 text-sm mb-2">Email</Text>
-              <TextInput
-                value={email}
-                onChangeText={setEmail}
-                placeholder="votre@email.com"
-                placeholderTextColor="#6B7280"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoComplete="email"
-                returnKeyType="next"
-                className="bg-card-alt rounded-xl px-4 py-3.5 text-white text-base border border-border"
-              />
-            </View>
+            <Input
+              label="Adresse email"
+              value={email}
+              onChangeText={setEmail}
+              placeholder="votre@email.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              returnKeyType="next"
+              containerStyle={{ marginBottom: spacing.lg }}
+            />
 
             {/* Password */}
-            <View className="mb-2">
-              <Text className="text-gray-400 text-sm mb-2">Mot de passe</Text>
-              <View className="flex-row items-center bg-card-alt rounded-xl border border-border">
-                <TextInput
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="••••••••"
-                  placeholderTextColor="#6B7280"
-                  secureTextEntry={!showPassword}
-                  autoComplete="password"
-                  returnKeyType="done"
-                  onSubmitEditing={handleLogin}
-                  className="flex-1 px-4 py-3.5 text-white text-base"
-                />
-                <Pressable
-                  onPress={() => setShowPassword((v) => !v)}
-                  className="px-4 py-3.5"
-                  hitSlop={8}
-                >
-                  <Text className="text-gray-400 text-xs">
-                    {showPassword ? "CACHER" : "VOIR"}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
+            <PasswordInput
+              label="Mot de passe"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="••••••••"
+              autoComplete="password"
+              returnKeyType="done"
+              onSubmitEditing={handleLogin}
+            />
 
-            {/* Forgot password */}
-            <View className="items-end mb-6">
+            {/* Forgot password — right-aligned */}
+            <View style={{ alignItems: "flex-end", marginTop: spacing.sm, marginBottom: spacing.xl }}>
               <Link href="/(auth)/forgot-password" asChild>
                 <Pressable hitSlop={8}>
-                  <Text className="text-primary text-sm">
+                  <Text
+                    style={{
+                      color: colors.textSecondary,
+                      fontSize: 13,
+                      textDecorationLine: "underline",
+                    }}
+                  >
                     Mot de passe oublié ?
                   </Text>
                 </Pressable>
@@ -133,32 +207,59 @@ export default function LoginScreen() {
             </View>
 
             {/* Submit */}
-            <Pressable
+            <Button
+              label="SE CONNECTER"
               onPress={handleLogin}
-              disabled={isLoading}
-              className={`bg-primary rounded-xl py-4 items-center ${isLoading ? "opacity-60" : ""}`}
-            >
-              {isLoading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text className="text-white font-black italic uppercase tracking-tighter text-base">
-                  SE CONNECTER
-                </Text>
-              )}
-            </Pressable>
-          </View>
+              variant="primary"
+              size="lg"
+              loading={isLoading}
+              fullWidth
+            />
 
-          {/* Register link */}
-          <View className="flex-row justify-center mt-8 gap-1">
-            <Text className="text-gray-400">Pas encore de compte ?</Text>
-            <Link href="/(auth)/register" asChild>
-              <Pressable hitSlop={8}>
-                <Text className="text-primary font-semibold">
-                  S'inscrire
-                </Text>
-              </Pressable>
-            </Link>
-          </View>
+            {/* OU divider */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: spacing.md,
+                marginVertical: spacing.xl,
+              }}
+            >
+              <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+              <Text
+                style={{
+                  color: colors.textMuted,
+                  fontSize: 12,
+                  fontWeight: "700",
+                  letterSpacing: 1,
+                }}
+              >
+                OU
+              </Text>
+              <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+            </View>
+
+            {/* Register link */}
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "center",
+                alignItems: "center",
+                gap: spacing.xs,
+              }}
+            >
+              <Text style={{ color: colors.textSecondary, fontSize: 14 }}>
+                Pas encore de compte ?
+              </Text>
+              <Link href="/(auth)/register" asChild>
+                <Pressable hitSlop={8}>
+                  <Text style={{ color: colors.accent, fontWeight: "700", fontSize: 14 }}>
+                    S'inscrire
+                  </Text>
+                </Pressable>
+              </Link>
+            </View>
+          </Animated.View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

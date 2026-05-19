@@ -1,9 +1,9 @@
-import { router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,7 +13,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { NotificationBell } from "@/components/NotificationBell";
+import { SectionHeader } from "@/components/SectionHeader";
 import { useAuth } from "@/context/AuthContext";
+import { useDrawer } from "@/context/DrawerContext";
 import { useAthleteDashboard } from "@/hooks/useAthleteDashboard";
 import { useAthleteNotifications } from "@/hooks/useNotifications";
 import { marquerSeanceRatee } from "@/lib/athlete-api";
@@ -121,7 +123,7 @@ function SessionHeroCard({
   return (
     <View
       className="bg-card rounded-2xl p-5 border border-border mb-4"
-      style={{ borderLeftWidth: 3, borderLeftColor: borderColor }}
+      style={{ borderLeftWidth: 3, borderLeftColor: borderColor, borderTopWidth: 1.5, borderTopColor: borderColor + "60" }}
     >
       {/* Badge statut */}
       <View className="flex-row items-center mb-3">
@@ -178,9 +180,16 @@ function SessionHeroCard({
         <Pressable
           onPress={() => router.push(`/(tabs)/athlete/workout/${seance.id}` as never)}
           className="bg-primary rounded-xl py-3.5 items-center"
+          style={{
+            shadowColor: "#FF6B00",
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.45,
+            shadowRadius: 14,
+            elevation: 8,
+          }}
         >
           <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-            COMMENCER LA SÉANCE
+            ⚡ COMMENCER LA SÉANCE
           </Text>
         </Pressable>
       )}
@@ -242,15 +251,23 @@ function DailyGoalsWidget({ stats }: { stats: StatsSemaine }) {
       <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-4">
         OBJECTIFS DU JOUR
       </Text>
-      {goals.map((g) => (
-        <View key={g.label} className="mb-3">
-          <View className="flex-row justify-between items-baseline mb-1.5">
-            <Text className="text-gray-400 text-xs">{g.label}</Text>
-            <Text className="text-white text-xs font-semibold">{g.unit}</Text>
+      {goals.map((g) => {
+        const pct = g.max > 0 ? Math.min(Math.round((g.value / g.max) * 100), 100) : 0;
+        return (
+          <View key={g.label} className="mb-3">
+            <View className="flex-row justify-between items-baseline mb-1.5">
+              <Text className="text-gray-400 text-xs">{g.label}</Text>
+              <View className="flex-row items-center gap-2">
+                <Text className="text-gray-500 text-xs">{g.unit}</Text>
+                <Text style={{ color: g.color, fontSize: 10, fontWeight: "900" }}>
+                  {pct}%
+                </Text>
+              </View>
+            </View>
+            <ProgressBar value={g.value} max={g.max} color={g.color} />
           </View>
-          <ProgressBar value={g.value} max={g.max} color={g.color} />
-        </View>
-      ))}
+        );
+      })}
     </View>
   );
 }
@@ -278,8 +295,19 @@ function HealthStatsWidget({ stats }: { stats: StatsSemaine }) {
             className="flex-1 bg-[#2D2D2D] rounded-xl p-3 items-center"
             style={{ borderTopWidth: 2, borderTopColor: item.color }}
           >
-            <Text style={{ fontSize: 22 }}>{item.icon}</Text>
-            <Text className="text-white font-black text-lg mt-1">{item.value}</Text>
+            <View
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 19,
+                backgroundColor: item.color + "20",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 20 }}>{item.icon}</Text>
+            </View>
+            <Text className="text-white font-black text-xl mt-2">{item.value}</Text>
             <Text className="text-gray-500 text-xs mt-0.5">{item.label}</Text>
           </View>
         ))}
@@ -296,7 +324,10 @@ export default function AthleteDashboard() {
   const { user, profile } = useAuth();
   const athlete = profile as AthleteProfile | null;
   const { stats, seances, isLoading, error, refetch } = useAthleteDashboard();
-  const { unreadCount: notifCount } = useAthleteNotifications();
+  const { unreadCount: notifCount, refetch: refetchNotifs } = useAthleteNotifications();
+
+  useFocusEffect(useCallback(() => { void refetchNotifs(); }, [refetchNotifs]));
+  const { openDrawer } = useDrawer();
 
   // Clock — updates every 10s
   const [now, setNow] = useState(new Date());
@@ -328,7 +359,7 @@ export default function AthleteDashboard() {
   const prochaineSeance =
     stats?.prochaine_seance ??
     seances
-      .filter((s) => s.jour_prevu >= now.toISOString().split("T")[0])
+      .filter((s) => !s.est_completee && s.jour_prevu >= now.toISOString().split("T")[0])
       .sort((a, b) => a.jour_prevu.localeCompare(b.jour_prevu))[0] ??
     null;
 
@@ -354,20 +385,73 @@ export default function AthleteDashboard() {
       >
         <View className="px-6 pt-6 pb-8">
           {/* Header */}
-          <View className="flex-row items-center justify-between mb-1">
-            <Text className="text-white font-black italic uppercase tracking-tighter text-3xl flex-1">
-              BONJOUR {firstName.toUpperCase()} 👋
-            </Text>
-            <View className="flex-row items-center gap-3">
-              <NotificationBell count={notifCount} target="/(tabs)/athlete/notifications" />
-              <Image
-                source={require("../../../assets/logo.png")}
-                style={{ width: 36, height: 36 }}
-                resizeMode="contain"
-              />
+          <View className="flex-row items-center gap-3 mb-1">
+            {/* Hamburger — left */}
+            <Pressable
+              onPress={openDrawer}
+              hitSlop={10}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                backgroundColor: "#1C1C1C",
+                alignItems: "center",
+                justifyContent: "center",
+                borderWidth: 1,
+                borderColor: "#333333",
+              }}
+            >
+              <Ionicons name="menu-outline" size={19} color="#9CA3AF" />
+            </Pressable>
+
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  color: "#4B5563",
+                  fontSize: 11,
+                  fontWeight: "700",
+                  textTransform: "uppercase",
+                  letterSpacing: 2,
+                  marginBottom: 2,
+                }}
+              >
+                Bonjour,
+              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Text
+                  style={{
+                    color: "#FFFFFF",
+                    fontWeight: "900",
+                    fontSize: 26,
+                    fontStyle: "italic",
+                    textTransform: "uppercase",
+                    letterSpacing: -0.8,
+                    lineHeight: 30,
+                  }}
+                >
+                  {firstName.toUpperCase()}
+                </Text>
+                <View
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: 3,
+                    backgroundColor: "#22C55E",
+                    marginBottom: 2,
+                  }}
+                />
+              </View>
             </View>
+
+            <NotificationBell count={notifCount} target="/(tabs)/athlete/notifications" />
           </View>
-          <Text className="text-gray-400 mt-1 mb-6">{timeStr}</Text>
+          <View className="flex-row items-center gap-2 mt-1 mb-6">
+            <Text className="text-gray-400 text-sm">{timeStr}</Text>
+            <Text className="text-gray-600 text-sm">·</Text>
+            <Text className="text-gray-500 text-sm capitalize">
+              {now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
+            </Text>
+          </View>
 
           {/* Profil incomplet */}
           {isProfileIncomplete && (
@@ -399,9 +483,7 @@ export default function AthleteDashboard() {
           )}
 
           {/* Prochaine séance */}
-          <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
-            PROCHAINE SÉANCE
-          </Text>
+          <SectionHeader title="PROCHAINE SÉANCE" />
           {isLoading ? (
             <>
               <Skeleton h={160} className="mb-4" />
@@ -420,9 +502,7 @@ export default function AthleteDashboard() {
           )}
 
           {/* Objectifs */}
-          <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
-            OBJECTIFS
-          </Text>
+          <SectionHeader title="OBJECTIFS" />
           {isLoading ? (
             <Skeleton h={140} className="mb-4" />
           ) : (
@@ -430,9 +510,7 @@ export default function AthleteDashboard() {
           )}
 
           {/* Stats santé */}
-          <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
-            CETTE SEMAINE
-          </Text>
+          <SectionHeader title="CETTE SEMAINE" />
           {isLoading ? (
             <Skeleton h={100} className="mb-4" />
           ) : (

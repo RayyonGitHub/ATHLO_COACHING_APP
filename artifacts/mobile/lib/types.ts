@@ -177,6 +177,7 @@ export interface SeanceDetail {
   heure_debut: string | null;
   heure_fin: string | null;
   statut: string;
+  est_completee?: boolean;
   programme_titre?: string;
   programme?: number;
   description?: string;
@@ -254,6 +255,7 @@ export interface CreateClientPayload {
   email: string;
   telephone?: string;
   offer_type: OfferType;
+  amount?: number;
 }
 
 // --- Marketplace ---
@@ -454,9 +456,24 @@ export interface AthleteStatsSummary {
   total_volume: number;
 }
 
+export interface AthletePersonalRecord {
+  exercice: string;
+  categorie: string;
+  best_weight: number;
+  best_reps: number;
+}
+
+export interface AthleteRecentSession {
+  titre: string;
+  date: string;
+  nb_exercices: number;
+  volume_total: number;
+}
+
 export interface AthleteStats {
-  volume_history: AthleteVolumePoint[];
   muscle_distribution: AthleteMusclePoint[];
+  personal_records: AthletePersonalRecord[];
+  recent_sessions: AthleteRecentSession[];
   summary: AthleteStatsSummary;
 }
 
@@ -475,6 +492,7 @@ export interface ExternalActivity {
 export interface PerformanceExercice {
   exercice_id: number;
   series_realisees: number;
+  reps_realisees: number;
   poids_moyen: number;
 }
 

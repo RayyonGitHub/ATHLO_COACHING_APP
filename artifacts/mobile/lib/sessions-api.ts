@@ -56,6 +56,13 @@ export function removeParticipant(inscriptionId: number): Promise<void> {
   return api.delete<void>(`/api/inscriptions/${inscriptionId}/`);
 }
 
+export function addParticipant(
+  seanceId: number,
+  clientId: number
+): Promise<{ message: string; statut: string; inscription_id: number }> {
+  return api.post(`/api/inscriptions/coach/inscrire/${seanceId}/`, { client_id: clientId });
+}
+
 export function updateInscriptionStatus(
   inscriptionId: number,
   statut: string

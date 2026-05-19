@@ -1,10 +1,12 @@
 import BottomSheet, {
   BottomSheetBackdrop,
+  BottomSheetFlatList,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
+import { Ionicons } from "@expo/vector-icons";
 import React, {
   useCallback,
   useMemo,
@@ -16,6 +18,7 @@ import {
   FlatList,
   Platform,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -24,7 +27,9 @@ import { CalendarList } from "react-native-calendars";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSessions } from "@/hooks/useSessions";
+import { fetchClients } from "@/lib/clients-api";
 import {
+  addParticipant,
   createIndisponibilite,
   createSeance,
   deleteSeance,
@@ -33,16 +38,16 @@ import {
 } from "@/lib/sessions-api";
 import type {
   CalendarEvent,
+  Client,
   Indisponibilite,
   Inscription,
   SeanceType,
 } from "@/lib/types";
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
+// ─── Constants ────────────────────────────────────────────────────────────────
 
 const TODAY = new Date().toISOString().split("T")[0];
+const ACCENT = "#FF6B00";
 
 const EVENT_TYPE_COLOR: Record<SeanceType, string> = {
   individuelle: "#FF6B00",
@@ -81,30 +86,29 @@ const INSCRIPTION_COLOR: Record<string, string> = {
 };
 
 const CALENDAR_THEME = {
-  backgroundColor: "#121212",
-  calendarBackground: "#121212",
-  textSectionTitleColor: "#6B7280",
-  selectedDayBackgroundColor: "#FF6B00",
+  backgroundColor: "transparent",
+  calendarBackground: "transparent",
+  textSectionTitleColor: "#3D3D3D",
+  selectedDayBackgroundColor: ACCENT,
   selectedDayTextColor: "#ffffff",
-  todayTextColor: "#FF6B00",
+  todayTextColor: ACCENT,
   todayBackgroundColor: "transparent",
-  dayTextColor: "#E5E7EB",
-  textDisabledColor: "#374151",
-  dotColor: "#FF6B00",
+  dayTextColor: "#D1D5DB",
+  textDisabledColor: "#2A2A2A",
+  dotColor: ACCENT,
   selectedDotColor: "#ffffff",
-  arrowColor: "#FF6B00",
-  disabledArrowColor: "#374151",
-  monthTextColor: "#ffffff",
-  indicatorColor: "#FF6B00",
-  textMonthFontWeight: "700" as const,
-  textDayFontSize: 14,
-  textMonthFontSize: 15,
-  textDayHeaderFontSize: 11,
+  arrowColor: ACCENT,
+  disabledArrowColor: "#2A2A2A",
+  monthTextColor: "#FFFFFF",
+  indicatorColor: ACCENT,
+  textMonthFontWeight: "900" as const,
+  textMonthFontStyle: "italic" as const,
+  textDayFontSize: 13,
+  textMonthFontSize: 16,
+  textDayHeaderFontSize: 10,
 };
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function toDateString(d: Date): string {
   const y = d.getFullYear();
@@ -141,15 +145,124 @@ function eventTime(evt: CalendarEvent): string | null {
   return end ? `${start} – ${end}` : start;
 }
 
-type PickerField = "date" | "debut" | "fin";
+// ─── Cross-platform date/time field ──────────────────────────────────────────
 
-// ---------------------------------------------------------------------------
-// Sub-components
-// ---------------------------------------------------------------------------
+function DateTimeField({
+  label,
+  value,
+  mode,
+  minimumDate,
+  onChange,
+  flex,
+}: {
+  label: string;
+  value: Date;
+  mode: "date" | "time";
+  minimumDate?: Date;
+  onChange: (d: Date) => void;
+  flex?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [webText, setWebText] = useState(
+    mode === "date" ? toDateString(value) : toTimeString(value)
+  );
+
+  // Sync webText when the parent resets value (e.g. opening the form for a new date)
+  const prevValue = useRef<Date | null>(null);
+  if (prevValue.current !== value) {
+    prevValue.current = value;
+    const next = mode === "date" ? toDateString(value) : toTimeString(value);
+    if (next !== webText) setWebText(next);
+  }
+
+  const display =
+    mode === "date"
+      ? value.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })
+      : toTimeString(value);
+
+  const handleWebBlur = () => {
+    if (mode === "date") {
+      const parsed = new Date(webText + "T00:00:00");
+      if (!isNaN(parsed.getTime())) onChange(parsed);
+    } else {
+      const parts = webText.split(":");
+      const h = parseInt(parts[0] ?? "0", 10);
+      const m = parseInt(parts[1] ?? "0", 10);
+      if (!isNaN(h) && !isNaN(m)) {
+        const d = new Date(value);
+        d.setHours(h, m, 0, 0);
+        onChange(d);
+      }
+    }
+  };
+
+  const containerStyle = flex ? { flex: 1 } : {};
+
+  if (Platform.OS === "web") {
+    return (
+      <View style={[containerStyle, { marginBottom: 14 }]}>
+        <Text style={fieldLabel}>{label}</Text>
+        <TextInput
+          value={webText}
+          onChangeText={setWebText}
+          onBlur={handleWebBlur}
+          placeholder={mode === "date" ? "AAAA-MM-JJ" : "HH:MM"}
+          placeholderTextColor="#333333"
+          style={sheetInput}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={[containerStyle, { marginBottom: 14 }]}>
+      <Text style={fieldLabel}>{label}</Text>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        style={{
+          backgroundColor: "#141414",
+          borderRadius: 12,
+          paddingHorizontal: 14,
+          paddingVertical: 13,
+          borderWidth: 1,
+          borderColor: open ? ACCENT + "80" : "#222222",
+        }}
+      >
+        <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "500" }}>
+          {display}
+        </Text>
+      </Pressable>
+      {open && (
+        <DateTimePicker
+          value={value}
+          mode={mode}
+          display={
+            Platform.OS === "ios"
+              ? mode === "date"
+                ? "inline"
+                : "spinner"
+              : "default"
+          }
+          minimumDate={minimumDate}
+          is24Hour
+          onChange={(_event: DateTimePickerEvent, selected?: Date) => {
+            if (Platform.OS === "android") setOpen(false);
+            if (selected) onChange(selected);
+          }}
+          themeVariant="dark"
+        />
+      )}
+    </View>
+  );
+}
+
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 type DayItem =
   | { kind: "event"; data: CalendarEvent }
   | { kind: "indispo"; data: Indisponibilite };
+
+// ─── Day event row ────────────────────────────────────────────────────────────
 
 function DayEventRow({
   item,
@@ -178,25 +291,81 @@ function DayEventRow({
   return (
     <Pressable
       onPress={item.kind === "event" ? onPress : undefined}
-      className="flex-row items-center bg-card border border-border rounded-2xl px-4 py-3 mb-2"
-      style={{ borderLeftWidth: 3, borderLeftColor: color }}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        backgroundColor: pressed ? "#1C1C1C" : "#141414",
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: "#1E1E1E",
+        marginBottom: 8,
+        overflow: "hidden",
+      })}
     >
-      <View className="flex-1">
-        <Text className="text-white font-semibold text-sm">{titre}</Text>
-        {time && <Text className="text-gray-500 text-xs mt-0.5">{time}</Text>}
-      </View>
+      {/* Left accent strip */}
+      <View style={{ width: 3, backgroundColor: color }} />
+
       <View
-        className="rounded-lg px-2 py-0.5 ml-2"
-        style={{ backgroundColor: color + "20" }}
+        style={{
+          flex: 1,
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: 14,
+          paddingVertical: 12,
+          gap: 10,
+        }}
       >
-        <Text style={{ color, fontSize: 10, fontWeight: "700" }}>{label}</Text>
+        <View style={{ flex: 1 }}>
+          <Text
+            style={{
+              color: "#FFFFFF",
+              fontWeight: "700",
+              fontSize: 13,
+              letterSpacing: -0.1,
+            }}
+          >
+            {titre}
+          </Text>
+          {time && (
+            <Text
+              style={{ color: "#6B7280", fontSize: 11, marginTop: 3 }}
+            >
+              {time}
+            </Text>
+          )}
+        </View>
+
+        <View
+          style={{
+            backgroundColor: color + "18",
+            borderWidth: 1,
+            borderColor: color + "35",
+            borderRadius: 7,
+            paddingHorizontal: 8,
+            paddingVertical: 3,
+          }}
+        >
+          <Text
+            style={{
+              color,
+              fontSize: 10,
+              fontWeight: "700",
+              textTransform: "uppercase",
+              letterSpacing: 0.3,
+            }}
+          >
+            {label}
+          </Text>
+        </View>
+
+        {item.kind === "event" && (
+          <Ionicons name="arrow-forward" size={12} color="#3D3D3D" />
+        )}
       </View>
-      {item.kind === "event" && (
-        <Text className="text-gray-500 text-base ml-2">›</Text>
-      )}
     </Pressable>
   );
 }
+
+// ─── Participant row ──────────────────────────────────────────────────────────
 
 function ParticipantRow({
   inscription,
@@ -207,37 +376,68 @@ function ParticipantRow({
 }) {
   const color = INSCRIPTION_COLOR[inscription.statut] ?? "#6B7280";
   const label = INSCRIPTION_LABEL[inscription.statut] ?? inscription.statut;
+  const initials = inscription.client_name
+    .split(" ")
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
   return (
-    <View className="flex-row items-center bg-[#2D2D2D] rounded-xl px-4 py-3 mb-2">
-      <View className="w-8 h-8 rounded-full bg-[#3D3D3D] items-center justify-center mr-3">
-        <Text className="text-white text-xs font-black">
-          {inscription.client_name
-            .split(" ")
-            .map((w) => w[0])
-            .slice(0, 2)
-            .join("")
-            .toUpperCase()}
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: "#141414",
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: "#1E1E1E",
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        marginBottom: 8,
+        gap: 12,
+      }}
+    >
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 11,
+          backgroundColor: "#242424",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "900" }}>
+          {initials}
         </Text>
       </View>
-      <View className="flex-1">
-        <Text className="text-white font-semibold text-sm">
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
           {inscription.client_name}
         </Text>
-        <Text style={{ color, fontSize: 11 }}>{label}</Text>
+        <Text style={{ color, fontSize: 11, marginTop: 2 }}>{label}</Text>
       </View>
       <Pressable
         onPress={onRemove}
-        className="bg-red-900/30 border border-red-800 rounded-lg px-2 py-1"
+        style={{
+          backgroundColor: "rgba(239,68,68,0.08)",
+          borderWidth: 1,
+          borderColor: "rgba(239,68,68,0.22)",
+          borderRadius: 8,
+          paddingHorizontal: 10,
+          paddingVertical: 5,
+        }}
       >
-        <Text className="text-red-400 text-xs font-bold">Retirer</Text>
+        <Text style={{ color: "#EF4444", fontSize: 11, fontWeight: "700" }}>
+          Retirer
+        </Text>
       </Pressable>
     </View>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Main screen
-// ---------------------------------------------------------------------------
+// ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function CoachCalendar() {
   const { events, indispos, isLoading, error, refetch } = useSessions();
@@ -259,18 +459,23 @@ export default function CoachCalendar() {
   const [createFin, setCreateFin] = useState<Date>(() => {
     const d = new Date(); d.setHours(d.getHours() + 2, 0, 0, 0); return d;
   });
-  const [pickerField, setPickerField] = useState<PickerField | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [clients, setClients] = useState<Client[]>([]);
+  const [clientSearch, setClientSearch] = useState("");
+  const [addingClientId, setAddingClientId] = useState<number | null>(null);
+  const [addParticipantError, setAddParticipantError] = useState<string | null>(null);
+  const addingRef = useRef(false);
+
   const detailSheetRef = useRef<BottomSheet>(null);
   const createSheetRef = useRef<BottomSheet>(null);
+  const addParticipantSheetRef = useRef<BottomSheet>(null);
   const detailSnapPoints = useMemo(() => ["55%", "85%"], []);
   const createSnapPoints = useMemo(() => ["65%", "90%"], []);
+  const addParticipantSnapPoints = useMemo(() => ["60%", "90%"], []);
 
-  // ---------------------------------------------------------------------------
-  // Computed
-  // ---------------------------------------------------------------------------
+  // ─── Computed ──────────────────────────────────────────────────────────────
 
   const markedDates = useMemo(() => {
     const marks: Record<
@@ -283,20 +488,22 @@ export default function CoachCalendar() {
       if (!marks[day]) marks[day] = { dots: [] };
       marks[day].dots.push({
         key: `evt_${evt.id}`,
-        color: EVENT_TYPE_COLOR[evt.type as SeanceType] ?? "#FF6B00",
+        color: EVENT_TYPE_COLOR[evt.type as SeanceType] ?? ACCENT,
       });
     });
 
     indispos.forEach((indispo) => {
       const day = indispo.jour_prevu;
-      const color = indispo.est_conge ? EVENT_TYPE_COLOR.conge : EVENT_TYPE_COLOR.indisponibilite;
+      const color = indispo.est_conge
+        ? EVENT_TYPE_COLOR.conge
+        : EVENT_TYPE_COLOR.indisponibilite;
       if (!marks[day]) marks[day] = { dots: [] };
       marks[day].dots.push({ key: `indispo_${indispo.id}`, color });
     });
 
     if (!marks[selectedDate]) marks[selectedDate] = { dots: [] };
     marks[selectedDate].selected = true;
-    marks[selectedDate].selectedColor = "#FF6B00";
+    marks[selectedDate].selectedColor = ACCENT;
 
     return marks;
   }, [events, indispos, selectedDate]);
@@ -311,9 +518,7 @@ export default function CoachCalendar() {
     return [...evtItems, ...indispoItems];
   }, [events, indispos, selectedDate]);
 
-  // ---------------------------------------------------------------------------
-  // Handlers
-  // ---------------------------------------------------------------------------
+  // ─── Handlers ──────────────────────────────────────────────────────────────
 
   const openDetail = useCallback((event: CalendarEvent) => {
     setSelectedEvent(event);
@@ -335,28 +540,35 @@ export default function CoachCalendar() {
     }
   }, [selectedEvent, refetch]);
 
-  const handleRemoveParticipant = useCallback(async (inscriptionId: number) => {
-    try {
-      await removeParticipant(inscriptionId);
-      setSelectedEvent((prev) =>
-        prev
-          ? { ...prev, participants: (prev.participants ?? []).filter((i) => i.id !== inscriptionId) }
-          : prev
-      );
-    } catch {
-      /* silent */
-    }
-  }, []);
+  const handleRemoveParticipant = useCallback(
+    async (inscriptionId: number) => {
+      try {
+        await removeParticipant(inscriptionId);
+        setSelectedEvent((prev) =>
+          prev
+            ? {
+                ...prev,
+                participants: (prev.participants ?? []).filter(
+                  (i) => i.id !== inscriptionId
+                ),
+              }
+            : prev
+        );
+      } catch {
+        /* silent */
+      }
+    },
+    []
+  );
 
-  const openCreate = useCallback(() => {
+  const openCreate = useCallback((dateStr: string) => {
     setEditingEvent(null);
     setCreateType("individuelle");
     setTitre("");
     setFormDesc("");
-    setCreateDate(new Date());
+    setCreateDate(new Date(dateStr + "T00:00:00"));
     const debut = new Date(); debut.setHours(debut.getHours() + 1, 0, 0, 0); setCreateDebut(debut);
     const fin = new Date(); fin.setHours(fin.getHours() + 2, 0, 0, 0); setCreateFin(fin);
-    setPickerField(null);
     setFormError(null);
     createSheetRef.current?.expand();
   }, []);
@@ -378,22 +590,10 @@ export default function CoachCalendar() {
       const [h, m] = endTime.split(":").map(Number);
       const d = new Date(); d.setHours(h, m, 0, 0); setCreateFin(d);
     }
-    setPickerField(null);
     setFormError(null);
     detailSheetRef.current?.close();
     setTimeout(() => createSheetRef.current?.expand(), 300);
   }, []);
-
-  const handleDateChange = useCallback(
-    (_event: DateTimePickerEvent, selected?: Date) => {
-      if (Platform.OS === "android") setPickerField(null);
-      if (!selected) return;
-      if (pickerField === "date") setCreateDate(selected);
-      else if (pickerField === "debut") setCreateDebut(selected);
-      else if (pickerField === "fin") setCreateFin(selected);
-    },
-    [pickerField]
-  );
 
   const handleSave = useCallback(async () => {
     const isIndispo = createType === "indisponibilite" || createType === "conge";
@@ -440,168 +640,495 @@ export default function CoachCalendar() {
     }
   }, [createType, titre, formDesc, createDate, createDebut, createFin, editingEvent, refetch]);
 
+  const openAddParticipant = useCallback(async () => {
+    setClientSearch("");
+    setAddParticipantError(null);
+    if (clients.length === 0) {
+      try {
+        const data = await fetchClients();
+        setClients(data);
+      } catch {
+        /* ignore — list will be empty */
+      }
+    }
+    addParticipantSheetRef.current?.expand();
+  }, [clients]);
+
+  const handleAddParticipant = useCallback(async (client: Client) => {
+    if (!selectedEvent || addingRef.current) return;
+    addingRef.current = true;
+    setAddingClientId(client.id);
+    setAddParticipantError(null);
+    try {
+      const result = await addParticipant(selectedEvent.id, client.id);
+      const fullName = `${client.prenom ?? ""} ${client.nom ?? ""}`.trim();
+      const newInscription: Inscription = {
+        id: result.inscription_id,
+        client_id: client.id,
+        client_name: fullName,
+        statut: result.statut ?? "CONFIRME",
+      };
+      setSelectedEvent((prev) =>
+        prev
+          ? {
+              ...prev,
+              participants: [...(prev.participants ?? []), newInscription],
+              nombre_inscrits: (prev.nombre_inscrits ?? 0) + 1,
+            }
+          : prev
+      );
+      refetch();
+    } catch (err) {
+      setAddParticipantError(
+        (err as { message?: string })?.message ?? "Impossible d'ajouter le participant."
+      );
+    } finally {
+      addingRef.current = false;
+      setAddingClientId(null);
+    }
+  }, [selectedEvent, refetch]);
+
+  const filteredClients = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter(
+      (c) =>
+        c.prenom?.toLowerCase().includes(q) ||
+        c.nom?.toLowerCase().includes(q) ||
+        c.email?.toLowerCase().includes(q)
+    );
+  }, [clients, clientSearch]);
+
   const renderBackdrop = useCallback(
     (props: Parameters<typeof BottomSheetBackdrop>[0]) => (
-      <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} opacity={0.6} />
+      <BottomSheetBackdrop
+        {...props}
+        disappearsOnIndex={-1}
+        appearsOnIndex={0}
+        opacity={0.6}
+      />
     ),
     []
   );
 
   const isIndispoForm = createType === "indisponibilite" || createType === "conge";
 
-  // ---------------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------------
+  // ─── Render ────────────────────────────────────────────────────────────────
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      {/* Header */}
-      <View className="px-6 pt-6 pb-2 flex-row items-center justify-between">
-        <Text className="text-white font-black italic uppercase tracking-tighter text-3xl">
-          CALENDRIER
-        </Text>
-        {isLoading && <ActivityIndicator color="#FF6B00" size="small" />}
+
+      {/* ─── Header ──────────────────────────────────────────────────────── */}
+      <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "flex-end",
+            justifyContent: "space-between",
+            marginBottom: 14,
+          }}
+        >
+          <Text
+            style={{
+              color: "#FFFFFF",
+              fontWeight: "900",
+              fontSize: 28,
+              fontStyle: "italic",
+              textTransform: "uppercase",
+              letterSpacing: -1,
+              lineHeight: 30,
+            }}
+          >
+            AGENDA
+          </Text>
+
+          {isLoading && <ActivityIndicator color={ACCENT} size="small" />}
+        </View>
+
+        {/* Legend chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8, paddingRight: 4 }}
+        >
+          {SEANCE_TYPES.map((t) => (
+            <View
+              key={t.value}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 5,
+                backgroundColor: t.color + "14",
+                borderWidth: 1,
+                borderColor: t.color + "30",
+                borderRadius: 8,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+              }}
+            >
+              <View
+                style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.color }}
+              />
+              <Text
+                style={{
+                  color: t.color,
+                  fontSize: 11,
+                  fontWeight: "700",
+                  textTransform: "uppercase",
+                  letterSpacing: 0.4,
+                }}
+              >
+                {t.label}
+              </Text>
+            </View>
+          ))}
+        </ScrollView>
       </View>
 
-      {/* Legend */}
-      <View className="flex-row px-6 pb-3 gap-4">
-        {SEANCE_TYPES.map((t) => (
-          <View key={t.value} className="flex-row items-center gap-1.5">
-            <View className="w-2 h-2 rounded-full" style={{ backgroundColor: t.color }} />
-            <Text className="text-gray-500 text-xs">{t.label}</Text>
-          </View>
-        ))}
+      {/* ─── Calendar ────────────────────────────────────────────────────── */}
+      <View
+        style={{
+          marginHorizontal: 16,
+          borderRadius: 18,
+          borderWidth: 1,
+          borderColor: "#1A1A1A",
+          backgroundColor: "#0E0E0E",
+          overflow: "hidden",
+        }}
+      >
+        <CalendarList
+          current={selectedDate}
+          pastScrollRange={6}
+          futureScrollRange={12}
+          calendarHeight={330}
+          markingType="multi-dot"
+          markedDates={markedDates}
+          onDayPress={(day) => setSelectedDate(day.dateString)}
+          theme={CALENDAR_THEME}
+          showScrollIndicator={false}
+          style={{ maxHeight: 330 }}
+        />
       </View>
 
-      {/* CalendarList */}
-      <CalendarList
-        current={selectedDate}
-        pastScrollRange={6}
-        futureScrollRange={12}
-        calendarHeight={340}
-        markingType="multi-dot"
-        markedDates={markedDates}
-        onDayPress={(day) => setSelectedDate(day.dateString)}
-        theme={CALENDAR_THEME}
-        showScrollIndicator={false}
-        style={{ maxHeight: 340 }}
-      />
-
-      {/* Day events */}
-      <View className="flex-1 px-6 pt-4">
-        <Text className="text-white font-bold text-sm mb-3 capitalize">
-          {formatDayFR(selectedDate)}
-        </Text>
+      {/* ─── Day section ─────────────────────────────────────────────────── */}
+      <View style={{ flex: 1, paddingHorizontal: 24, paddingTop: 16 }}>
+        {/* Date label */}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 12,
+          }}
+        >
+          <View
+            style={{ width: 3, height: 14, borderRadius: 2, backgroundColor: ACCENT }}
+          />
+          <Text
+            style={{
+              color: "#FFFFFF",
+              fontWeight: "800",
+              fontSize: 13,
+              textTransform: "capitalize",
+              letterSpacing: -0.2,
+            }}
+          >
+            {formatDayFR(selectedDate)}
+          </Text>
+          {selectedDayItems.length > 0 && (
+            <View
+              style={{
+                backgroundColor: ACCENT + "18",
+                borderRadius: 6,
+                paddingHorizontal: 7,
+                paddingVertical: 2,
+              }}
+            >
+              <Text
+                style={{ color: ACCENT, fontSize: 10, fontWeight: "800" }}
+              >
+                {selectedDayItems.length}
+              </Text>
+            </View>
+          )}
+        </View>
 
         {error ? (
-          <View className="items-center py-4">
-            <Text className="text-gray-500 text-sm mb-2">{error}</Text>
-            <Pressable onPress={refetch} className="bg-primary rounded-xl px-4 py-2">
-              <Text className="text-white text-xs font-black uppercase">Réessayer</Text>
+          <View style={{ alignItems: "center", paddingVertical: 16 }}>
+            <Text style={{ color: "#6B7280", fontSize: 13, marginBottom: 12 }}>
+              {error}
+            </Text>
+            <Pressable
+              onPress={refetch}
+              style={{
+                backgroundColor: ACCENT,
+                borderRadius: 10,
+                paddingHorizontal: 20,
+                paddingVertical: 10,
+              }}
+            >
+              <Text
+                style={{
+                  color: "#FFFFFF",
+                  fontSize: 12,
+                  fontWeight: "900",
+                  textTransform: "uppercase",
+                }}
+              >
+                Réessayer
+              </Text>
             </Pressable>
           </View>
         ) : (
           <FlatList
             data={selectedDayItems}
             keyExtractor={(item, idx) =>
-              item.kind === "event" ? `evt_${item.data.id}` : `indispo_${item.data.id}_${idx}`
+              item.kind === "event"
+                ? `evt_${item.data.id}`
+                : `indispo_${item.data.id}_${idx}`
             }
             renderItem={({ item }) => (
               <DayEventRow
                 item={item}
-                onPress={() => { if (item.kind === "event") openDetail(item.data); }}
+                onPress={() => {
+                  if (item.kind === "event") openDetail(item.data);
+                }}
               />
             )}
             showsVerticalScrollIndicator={false}
             ListEmptyComponent={
-              <View className="items-center py-8">
-                <Text className="text-3xl mb-2">📅</Text>
-                <Text className="text-gray-500 text-sm">Aucun événement ce jour</Text>
+              <View
+                style={{
+                  alignItems: "center",
+                  paddingVertical: 32,
+                }}
+              >
+                <View
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 14,
+                    backgroundColor: "#141414",
+                    borderWidth: 1,
+                    borderColor: "#1E1E1E",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginBottom: 12,
+                  }}
+                >
+                  <Ionicons name="calendar-outline" size={22} color="#3D3D3D" />
+                </View>
+                <Text style={{ color: "#4B5563", fontSize: 13 }}>
+                  Aucun événement ce jour
+                </Text>
               </View>
             }
           />
         )}
       </View>
 
-      {/* FAB */}
+      {/* ─── FAB ─────────────────────────────────────────────────────────── */}
       <Pressable
-        onPress={openCreate}
-        style={{ position: "absolute", bottom: 24, right: 24 }}
-        className="w-14 h-14 rounded-full bg-primary items-center justify-center"
+        onPress={() => openCreate(selectedDate)}
+        style={{
+          position: "absolute",
+          bottom: 28,
+          right: 24,
+          width: 52,
+          height: 52,
+          borderRadius: 16,
+          backgroundColor: ACCENT,
+          alignItems: "center",
+          justifyContent: "center",
+          shadowColor: ACCENT,
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: 0.5,
+          shadowRadius: 18,
+          elevation: 12,
+        }}
       >
-        <Text className="text-white text-3xl font-light" style={{ lineHeight: 36 }}>+</Text>
+        <Ionicons name="add" size={26} color="#FFFFFF" />
       </Pressable>
 
-      {/* ---- Detail BottomSheet ---- */}
+      {/* ─── Detail BottomSheet ───────────────────────────────────────────── */}
       <BottomSheet
         ref={detailSheetRef}
         index={-1}
         snapPoints={detailSnapPoints}
         enablePanDownToClose
         backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: "#1E1E1E" }}
-        handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
+        backgroundStyle={{ backgroundColor: "#0E0E0E" }}
+        handleIndicatorStyle={{ backgroundColor: "#2D2D2D" }}
       >
-        <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}>
+        <BottomSheetScrollView
+          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}
+        >
           {selectedEvent && (
             <>
-              <Text className="text-white font-black italic uppercase tracking-tighter text-lg mb-1">
-                {selectedEvent.title}
-              </Text>
-              <Text className="text-gray-500 text-xs mb-4 capitalize">
-                {formatDayFR(eventDay(selectedEvent))}
-                {eventTime(selectedEvent) ? `  •  ${eventTime(selectedEvent)}` : ""}
-              </Text>
+              {/* Event header */}
+              <View style={{ paddingTop: 8, marginBottom: 16 }}>
+                <View
+                  style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6 }}
+                >
+                  <View
+                    style={{
+                      width: 3,
+                      height: 22,
+                      backgroundColor:
+                        EVENT_TYPE_COLOR[selectedEvent.type as SeanceType] ?? ACCENT,
+                      borderRadius: 2,
+                    }}
+                  />
+                  <Text
+                    style={{
+                      color: "#FFFFFF",
+                      fontWeight: "900",
+                      fontSize: 18,
+                      fontStyle: "italic",
+                      textTransform: "uppercase",
+                      letterSpacing: -0.5,
+                      flex: 1,
+                    }}
+                  >
+                    {selectedEvent.title}
+                  </Text>
+                </View>
+                <Text style={{ color: "#6B7280", fontSize: 12, textTransform: "capitalize" }}>
+                  {formatDayFR(eventDay(selectedEvent))}
+                  {eventTime(selectedEvent) ? `  ·  ${eventTime(selectedEvent)}` : ""}
+                </Text>
+              </View>
 
               {/* Tabs */}
-              <View className="flex-row gap-2 mb-5">
-                {(["details", "participants"] as const).map((tab) => (
-                  <Pressable
-                    key={tab}
-                    onPress={() => setDetailTab(tab)}
-                    className={`flex-1 py-2 rounded-xl items-center border ${
-                      detailTab === tab ? "bg-primary/10 border-primary" : "bg-[#2D2D2D] border-[#3D3D3D]"
-                    }`}
-                  >
-                    <Text className={`text-xs font-bold uppercase tracking-wide ${detailTab === tab ? "text-primary" : "text-gray-400"}`}>
-                      {tab === "details" ? "Détails" : `Participants (${selectedEvent.nombre_inscrits ?? 0})`}
-                    </Text>
-                  </Pressable>
-                ))}
+              <View
+                style={{ flexDirection: "row", gap: 8, marginBottom: 20 }}
+              >
+                {(["details", "participants"] as const).map((tab) => {
+                  const active = detailTab === tab;
+                  return (
+                    <Pressable
+                      key={tab}
+                      onPress={() => setDetailTab(tab)}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 10,
+                        borderRadius: 12,
+                        alignItems: "center",
+                        borderWidth: 1,
+                        borderColor: active ? ACCENT + "55" : "#1E1E1E",
+                        backgroundColor: active ? ACCENT + "10" : "#141414",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: active ? ACCENT : "#6B7280",
+                          fontSize: 11,
+                          fontWeight: "700",
+                          textTransform: "uppercase",
+                          letterSpacing: 0.5,
+                        }}
+                      >
+                        {tab === "details"
+                          ? "Détails"
+                          : `Participants (${selectedEvent.nombre_inscrits ?? 0})`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
 
               {detailTab === "details" && (
-                <View>
-                  <View className="flex-row flex-wrap gap-2 mb-4">
-                    <View
-                      className="rounded-lg px-3 py-1"
-                      style={{ backgroundColor: EVENT_TYPE_COLOR[selectedEvent.type as SeanceType] + "20" }}
-                    >
-                      <Text style={{ color: EVENT_TYPE_COLOR[selectedEvent.type as SeanceType], fontSize: 12, fontWeight: "700" }}>
-                        {EVENT_TYPE_LABEL[selectedEvent.type as SeanceType]}
-                      </Text>
-                    </View>
-                    {selectedEvent.est_completee && (
-                      <View className="bg-green-900/30 border border-green-800 rounded-lg px-3 py-1">
-                        <Text className="text-green-400 text-xs font-bold">Terminée</Text>
-                      </View>
-                    )}
-                    {selectedEvent.is_collective && selectedEvent.capacite_max && (
-                      <View className="bg-[#2D2D2D] rounded-lg px-3 py-1">
-                        <Text className="text-gray-400 text-xs font-semibold">
-                          {selectedEvent.nombre_inscrits ?? 0}/{selectedEvent.capacite_max} places
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                  {(() => {
+                    const color =
+                      EVENT_TYPE_COLOR[selectedEvent.type as SeanceType] ?? "#6B7280";
+                    const label =
+                      EVENT_TYPE_LABEL[selectedEvent.type as SeanceType] ?? selectedEvent.type;
+                    return (
+                      <View
+                        style={{
+                          backgroundColor: color + "15",
+                          borderWidth: 1,
+                          borderColor: color + "35",
+                          borderRadius: 8,
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                        }}
+                      >
+                        <Text
+                          style={{ color, fontSize: 12, fontWeight: "700" }}
+                        >
+                          {label}
                         </Text>
                       </View>
-                    )}
-                  </View>
+                    );
+                  })()}
+                  {selectedEvent.est_completee && (
+                    <View
+                      style={{
+                        backgroundColor: "#22C55E15",
+                        borderWidth: 1,
+                        borderColor: "#22C55E35",
+                        borderRadius: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                      }}
+                    >
+                      <Text
+                        style={{ color: "#22C55E", fontSize: 12, fontWeight: "700" }}
+                      >
+                        Terminée
+                      </Text>
+                    </View>
+                  )}
+                  {selectedEvent.is_collective && selectedEvent.capacite_max && (
+                    <View
+                      style={{
+                        backgroundColor: "#141414",
+                        borderWidth: 1,
+                        borderColor: "#1E1E1E",
+                        borderRadius: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                      }}
+                    >
+                      <Text style={{ color: "#9CA3AF", fontSize: 12, fontWeight: "600" }}>
+                        {selectedEvent.nombre_inscrits ?? 0}/{selectedEvent.capacite_max} places
+                      </Text>
+                    </View>
+                  )}
                 </View>
               )}
 
               {detailTab === "participants" && (
                 <View>
+                  {/* Add participant button */}
+                  <Pressable
+                    onPress={openAddParticipant}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 7,
+                      backgroundColor: ACCENT + "14",
+                      borderWidth: 1,
+                      borderColor: ACCENT + "40",
+                      borderRadius: 12,
+                      paddingVertical: 11,
+                      marginBottom: 14,
+                    }}
+                  >
+                    <Ionicons name="person-add-outline" size={15} color={ACCENT} />
+                    <Text style={{ color: ACCENT, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4 }}>
+                      Ajouter un participant
+                    </Text>
+                  </Pressable>
+
                   {(selectedEvent.participants ?? []).length === 0 ? (
-                    <View className="items-center py-8">
-                      <Text className="text-gray-500 text-sm">Aucun participant</Text>
+                    <View style={{ alignItems: "center", paddingVertical: 24 }}>
+                      <Text style={{ color: "#4B5563", fontSize: 13 }}>
+                        Aucun participant
+                      </Text>
                     </View>
                   ) : (
                     (selectedEvent.participants ?? []).map((inscription) => (
@@ -617,22 +1144,61 @@ export default function CoachCalendar() {
 
               {/* Actions */}
               {!selectedEvent.est_completee && (
-                <View className="flex-row gap-3 mt-5">
+                <View
+                  style={{ flexDirection: "row", gap: 10, marginTop: 20 }}
+                >
                   <Pressable
                     onPress={() => openEdit(selectedEvent)}
-                    className="flex-1 bg-[#2D2D2D] border border-[#3D3D3D] rounded-xl py-3 items-center"
+                    style={{
+                      flex: 1,
+                      backgroundColor: "#141414",
+                      borderWidth: 1,
+                      borderColor: "#242424",
+                      borderRadius: 12,
+                      paddingVertical: 13,
+                      alignItems: "center",
+                    }}
                   >
-                    <Text className="text-white text-xs font-bold uppercase">Modifier</Text>
+                    <Text
+                      style={{
+                        color: "#FFFFFF",
+                        fontSize: 12,
+                        fontWeight: "700",
+                        textTransform: "uppercase",
+                        letterSpacing: 0.3,
+                      }}
+                    >
+                      Modifier
+                    </Text>
                   </Pressable>
                   <Pressable
                     onPress={handleDelete}
                     disabled={isDeleting}
-                    className={`flex-1 bg-red-900/30 border border-red-800 rounded-xl py-3 items-center ${isDeleting ? "opacity-60" : ""}`}
+                    style={{
+                      flex: 1,
+                      backgroundColor: "rgba(239,68,68,0.07)",
+                      borderWidth: 1,
+                      borderColor: "rgba(239,68,68,0.22)",
+                      borderRadius: 12,
+                      paddingVertical: 13,
+                      alignItems: "center",
+                      opacity: isDeleting ? 0.6 : 1,
+                    }}
                   >
                     {isDeleting ? (
                       <ActivityIndicator color="#EF4444" size="small" />
                     ) : (
-                      <Text className="text-red-400 text-xs font-bold uppercase">Supprimer</Text>
+                      <Text
+                        style={{
+                          color: "#EF4444",
+                          fontSize: 12,
+                          fontWeight: "700",
+                          textTransform: "uppercase",
+                          letterSpacing: 0.3,
+                        }}
+                      >
+                        Supprimer
+                      </Text>
                     )}
                   </Pressable>
                 </View>
@@ -642,47 +1208,98 @@ export default function CoachCalendar() {
         </BottomSheetScrollView>
       </BottomSheet>
 
-      {/* ---- Create / Edit BottomSheet ---- */}
+      {/* ─── Create / Edit BottomSheet ────────────────────────────────────── */}
       <BottomSheet
         ref={createSheetRef}
         index={-1}
         snapPoints={createSnapPoints}
         enablePanDownToClose
         backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: "#1E1E1E" }}
-        handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
+        backgroundStyle={{ backgroundColor: "#0E0E0E" }}
+        handleIndicatorStyle={{ backgroundColor: "#2D2D2D" }}
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
       >
-        <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}>
-          <Text className="text-white font-black italic uppercase tracking-tighter text-xl mb-5">
-            {editingEvent ? "MODIFIER LA SÉANCE" : "NOUVEL ÉVÉNEMENT"}
-          </Text>
+        <BottomSheetScrollView
+          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 48 }}
+        >
+          {/* Sheet title */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              paddingTop: 8,
+              marginBottom: 24,
+            }}
+          >
+            <View
+              style={{ width: 3, height: 22, backgroundColor: ACCENT, borderRadius: 2 }}
+            />
+            <Text
+              style={{
+                color: "#FFFFFF",
+                fontWeight: "900",
+                fontSize: 18,
+                fontStyle: "italic",
+                textTransform: "uppercase",
+                letterSpacing: -0.5,
+              }}
+            >
+              {editingEvent ? "MODIFIER LA SÉANCE" : "NOUVEL ÉVÉNEMENT"}
+            </Text>
+          </View>
 
+          {/* Error */}
           {formError && (
-            <View className="bg-red-900/40 border border-red-700 rounded-xl px-4 py-3 mb-4">
-              <Text className="text-red-400 text-sm">{formError}</Text>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+                backgroundColor: "rgba(239,68,68,0.07)",
+                borderWidth: 1,
+                borderColor: "rgba(239,68,68,0.22)",
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                marginBottom: 16,
+              }}
+            >
+              <Ionicons name="alert-circle-outline" size={16} color="#EF4444" />
+              <Text style={{ color: "#EF4444", fontSize: 13, flex: 1 }}>
+                {formError}
+              </Text>
             </View>
           )}
 
-          {/* Type (disabled when editing) */}
+          {/* Type selector */}
           {!editingEvent && (
-            <View className="mb-4">
-              <Text className="text-gray-400 text-xs mb-2">Type</Text>
-              <View className="flex-row flex-wrap gap-2">
+            <View style={{ marginBottom: 16 }}>
+              <Text style={fieldLabel}>Type</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {SEANCE_TYPES.map((t) => {
                   const active = createType === t.value;
                   return (
                     <Pressable
                       key={t.value}
                       onPress={() => setCreateType(t.value)}
-                      className="px-3 py-2 rounded-xl border"
                       style={{
-                        borderColor: active ? t.color : "#3D3D3D",
-                        backgroundColor: active ? t.color + "20" : "#2D2D2D",
+                        paddingHorizontal: 14,
+                        paddingVertical: 9,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: active ? t.color + "55" : "#222222",
+                        backgroundColor: active ? t.color + "12" : "#141414",
                       }}
                     >
-                      <Text className="text-xs font-bold" style={{ color: active ? t.color : "#9CA3AF" }}>
+                      <Text
+                        style={{
+                          color: active ? t.color : "#6B7280",
+                          fontSize: 12,
+                          fontWeight: "700",
+                        }}
+                      >
                         {t.label}
                       </Text>
                     </Pressable>
@@ -692,131 +1309,288 @@ export default function CoachCalendar() {
             </View>
           )}
 
-          {/* Titre (seances only) */}
+          {/* Titre */}
           {!isIndispoForm && (
-            <View className="mb-4">
-              <Text className="text-gray-400 text-xs mb-1.5">Titre *</Text>
+            <View style={{ marginBottom: 14 }}>
+              <Text style={fieldLabel}>Titre *</Text>
               <TextInput
                 value={titre}
                 onChangeText={setTitre}
                 placeholder="ex: Séance Push"
-                placeholderTextColor="#6B7280"
-                style={inputStyle}
+                placeholderTextColor="#333333"
+                style={sheetInput}
               />
             </View>
           )}
 
-          {/* Description / notes (seances only) */}
+          {/* Notes */}
           {!isIndispoForm && (
-            <View className="mb-4">
-              <Text className="text-gray-400 text-xs mb-1.5">Notes coach</Text>
+            <View style={{ marginBottom: 14 }}>
+              <Text style={fieldLabel}>Notes coach</Text>
               <TextInput
                 value={formDesc}
                 onChangeText={setFormDesc}
                 placeholder="Instructions, objectifs…"
-                placeholderTextColor="#6B7280"
+                placeholderTextColor="#333333"
                 multiline
                 numberOfLines={2}
-                style={{ ...inputStyle, minHeight: 60, textAlignVertical: "top" }}
+                style={{ ...sheetInput, minHeight: 64, textAlignVertical: "top" }}
               />
             </View>
           )}
 
           {/* Date */}
-          <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-2">Date</Text>
-            <Pressable
-              onPress={() => setPickerField(pickerField === "date" ? null : "date")}
-              className={`bg-[#2D2D2D] border rounded-xl px-4 py-3 ${pickerField === "date" ? "border-primary" : "border-[#3D3D3D]"}`}
-            >
-              <Text className="text-white text-sm">
-                {createDate.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
-              </Text>
-            </Pressable>
-            {pickerField === "date" && (
-              <DateTimePicker
-                value={createDate}
-                mode="date"
-                display={Platform.OS === "ios" ? "inline" : "default"}
-                minimumDate={new Date()}
-                onChange={handleDateChange}
-                themeVariant="dark"
-              />
-            )}
+          <DateTimeField
+            label="Date"
+            value={createDate}
+            mode="date"
+            minimumDate={new Date()}
+            onChange={setCreateDate}
+          />
+
+          {/* Heure début / fin side by side */}
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <DateTimeField
+              label={isIndispoForm ? "De" : "Début"}
+              value={createDebut}
+              mode="time"
+              onChange={setCreateDebut}
+              flex
+            />
+            <DateTimeField
+              label={isIndispoForm ? "À" : "Fin"}
+              value={createFin}
+              mode="time"
+              onChange={setCreateFin}
+              flex
+            />
           </View>
 
-          {/* Heure début / fin */}
-          <View className="flex-row gap-3 mb-6">
-            <View className="flex-1">
-              <Text className="text-gray-400 text-xs mb-2">
-                {isIndispoForm ? "De" : "Début"}
-              </Text>
-              <Pressable
-                onPress={() => setPickerField(pickerField === "debut" ? null : "debut")}
-                className={`bg-[#2D2D2D] border rounded-xl px-4 py-3 ${pickerField === "debut" ? "border-primary" : "border-[#3D3D3D]"}`}
-              >
-                <Text className="text-white text-sm">{toTimeString(createDebut)}</Text>
-              </Pressable>
-              {pickerField === "debut" && (
-                <DateTimePicker
-                  value={createDebut}
-                  mode="time"
-                  display={Platform.OS === "ios" ? "spinner" : "default"}
-                  is24Hour
-                  onChange={handleDateChange}
-                  themeVariant="dark"
-                />
-              )}
-            </View>
-            <View className="flex-1">
-              <Text className="text-gray-400 text-xs mb-2">
-                {isIndispoForm ? "À" : "Fin"}
-              </Text>
-              <Pressable
-                onPress={() => setPickerField(pickerField === "fin" ? null : "fin")}
-                className={`bg-[#2D2D2D] border rounded-xl px-4 py-3 ${pickerField === "fin" ? "border-primary" : "border-[#3D3D3D]"}`}
-              >
-                <Text className="text-white text-sm">{toTimeString(createFin)}</Text>
-              </Pressable>
-              {pickerField === "fin" && (
-                <DateTimePicker
-                  value={createFin}
-                  mode="time"
-                  display={Platform.OS === "ios" ? "spinner" : "default"}
-                  is24Hour
-                  onChange={handleDateChange}
-                  themeVariant="dark"
-                />
-              )}
-            </View>
-          </View>
-
+          {/* Submit */}
           <Pressable
             onPress={handleSave}
             disabled={isSaving}
-            className={`bg-primary rounded-xl py-4 items-center ${isSaving ? "opacity-60" : ""}`}
+            style={{
+              backgroundColor: isSaving ? ACCENT + "70" : ACCENT,
+              borderRadius: 14,
+              paddingVertical: 16,
+              alignItems: "center",
+              marginTop: 8,
+              shadowColor: ACCENT,
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: isSaving ? 0 : 0.35,
+              shadowRadius: 14,
+              elevation: isSaving ? 0 : 7,
+            }}
           >
             {isSaving ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
+              <Text
+                style={{
+                  color: "#FFFFFF",
+                  fontWeight: "900",
+                  fontSize: 13,
+                  fontStyle: "italic",
+                  textTransform: "uppercase",
+                  letterSpacing: 0.5,
+                }}
+              >
                 {editingEvent ? "ENREGISTRER" : "CRÉER"}
               </Text>
             )}
           </Pressable>
         </BottomSheetScrollView>
       </BottomSheet>
+
+      {/* ─── Add participant BottomSheet ──────────────────────────────────── */}
+      <BottomSheet
+        ref={addParticipantSheetRef}
+        index={-1}
+        snapPoints={addParticipantSnapPoints}
+        enablePanDownToClose
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{ backgroundColor: "#0E0E0E" }}
+        handleIndicatorStyle={{ backgroundColor: "#2D2D2D" }}
+        keyboardBehavior="interactive"
+        keyboardBlurBehavior="restore"
+      >
+        {/* Sheet title */}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            paddingHorizontal: 24,
+            paddingTop: 8,
+            paddingBottom: 16,
+          }}
+        >
+          <View style={{ width: 3, height: 22, backgroundColor: ACCENT, borderRadius: 2 }} />
+          <Text
+            style={{
+              color: "#FFFFFF",
+              fontWeight: "900",
+              fontSize: 18,
+              fontStyle: "italic",
+              textTransform: "uppercase",
+              letterSpacing: -0.5,
+            }}
+          >
+            AJOUTER UN PARTICIPANT
+          </Text>
+        </View>
+
+        {/* Error */}
+        {addParticipantError && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              backgroundColor: "rgba(239,68,68,0.07)",
+              borderWidth: 1,
+              borderColor: "rgba(239,68,68,0.22)",
+              borderRadius: 12,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+              marginHorizontal: 24,
+              marginBottom: 12,
+            }}
+          >
+            <Ionicons name="alert-circle-outline" size={16} color="#EF4444" />
+            <Text style={{ color: "#EF4444", fontSize: 13, flex: 1 }}>
+              {addParticipantError}
+            </Text>
+          </View>
+        )}
+
+        {/* Search */}
+        <View style={{ paddingHorizontal: 24, paddingBottom: 12 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              backgroundColor: "#141414",
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: "#222222",
+              paddingHorizontal: 12,
+              gap: 8,
+            }}
+          >
+            <Ionicons name="search-outline" size={16} color="#4B5563" />
+            <TextInput
+              value={clientSearch}
+              onChangeText={setClientSearch}
+              placeholder="Rechercher un client…"
+              placeholderTextColor="#333333"
+              style={{
+                flex: 1,
+                color: "#FFFFFF",
+                fontSize: 14,
+                paddingVertical: 12,
+              }}
+            />
+          </View>
+        </View>
+
+        {/* Client list */}
+        <BottomSheetFlatList
+          data={filteredClients}
+          keyExtractor={(item) => String(item.id)}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}
+          renderItem={({ item }) => {
+            const fullName = `${item.prenom ?? ""} ${item.nom ?? ""}`.trim();
+            const initials = ((item.prenom?.[0] ?? "") + (item.nom?.[0] ?? "")).toUpperCase() || "?";
+            const alreadyIn = (selectedEvent?.participants ?? []).some((p) => p.client_id === item.id);
+            const isThisLoading = addingClientId === item.id;
+            const isAnyLoading = addingClientId !== null;
+            return (
+              <Pressable
+                onPress={() => !alreadyIn && !isAnyLoading && handleAddParticipant(item)}
+                disabled={alreadyIn || isAnyLoading}
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  backgroundColor: pressed ? "#1C1C1C" : "#141414",
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: alreadyIn ? ACCENT + "30" : "#1E1E1E",
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  marginBottom: 8,
+                  gap: 12,
+                  opacity: alreadyIn || (isAnyLoading && !isThisLoading) ? 0.4 : 1,
+                })}
+              >
+                <View
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 11,
+                    backgroundColor: ACCENT + "20",
+                    borderWidth: 1,
+                    borderColor: ACCENT + "40",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <Text style={{ color: ACCENT, fontSize: 13, fontWeight: "900" }}>
+                    {initials}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
+                    {fullName}
+                  </Text>
+                  <Text style={{ color: "#4B5563", fontSize: 11, marginTop: 2 }}>
+                    {item.email}
+                  </Text>
+                </View>
+                {alreadyIn ? (
+                  <Ionicons name="checkmark-circle" size={18} color={ACCENT} />
+                ) : isThisLoading ? (
+                  <ActivityIndicator size="small" color={ACCENT} />
+                ) : (
+                  <Ionicons name="add-circle-outline" size={18} color="#4B5563" />
+                )}
+              </Pressable>
+            );
+          }}
+          ListEmptyComponent={
+            <View style={{ alignItems: "center", paddingVertical: 32 }}>
+              <Text style={{ color: "#4B5563", fontSize: 13 }}>
+                {clients.length === 0 ? "Chargement…" : "Aucun client trouvé"}
+              </Text>
+            </View>
+          }
+        />
+      </BottomSheet>
     </SafeAreaView>
   );
 }
 
-const inputStyle = {
-  backgroundColor: "#2D2D2D",
+// ─── Shared styles ────────────────────────────────────────────────────────────
+
+const fieldLabel = {
+  color: "#6B7280",
+  fontSize: 11,
+  fontWeight: "700" as const,
+  textTransform: "uppercase" as const,
+  letterSpacing: 1,
+  marginBottom: 8,
+};
+
+const sheetInput = {
+  backgroundColor: "#141414",
   borderRadius: 12,
-  paddingHorizontal: 12,
-  paddingVertical: 12,
-  color: "#fff",
+  paddingHorizontal: 14,
+  paddingVertical: 14,
+  color: "#FFFFFF",
   fontSize: 14,
+  fontWeight: "500" as const,
   borderWidth: 1,
-  borderColor: "#3D3D3D",
+  borderColor: "#222222",
 } as const;

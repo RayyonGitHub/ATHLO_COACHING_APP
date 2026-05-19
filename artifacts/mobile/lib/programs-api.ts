@@ -8,7 +8,7 @@ export function fetchProgrammes(): Promise<Programme[]> {
 export function createProgramme(data: {
   titre: string;
   description?: string;
-  client_id?: number;
+  athlete?: number;
 }): Promise<Programme> {
   return api.post<Programme>("/api/programmes/", data);
 }
@@ -27,7 +27,7 @@ export function fetchSeanceResume(id: number): Promise<SeanceResume> {
 
 export function planifierSeance(
   id: number,
-  data: { jour_prevu: string; heure_debut: string; heure_fin: string }
+  data: { titre: string; jour_prevu: string; heure_debut: string; heure_fin: string }
 ): Promise<SeanceDetail> {
   return api.patch<SeanceDetail>(`/api/seances/${id}/`, data);
 }
@@ -38,7 +38,10 @@ export function createSeance(data: CreateSeancePayload): Promise<SeanceDetail> {
 
 export function updateSeanceExercices(
   seanceId: number,
-  exercices: SeanceExerciceInput[]
+  exercices: SeanceExerciceInput[],
+  titre?: string
 ): Promise<SeanceDetail> {
-  return api.patch<SeanceDetail>(`/api/seances/${seanceId}/`, { exercices });
+  const payload: Record<string, unknown> = { exercices };
+  if (titre) payload.titre = titre;
+  return api.patch<SeanceDetail>(`/api/seances/${seanceId}/`, payload);
 }

@@ -1,5 +1,6 @@
 import BottomSheet, {
   BottomSheetBackdrop,
+  BottomSheetFlatList,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import DateTimePicker, {
@@ -22,10 +23,13 @@ import {
   TextInput,
   View,
 } from "react-native";
+
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { fetchClients } from "@/lib/clients-api";
 import { createSeance, fetchProgrammeDetail, planifierSeance } from "@/lib/programs-api";
-import type { ProgrammeDetail, SeanceDetail } from "@/lib/types";
+import { addParticipant } from "@/lib/sessions-api";
+import type { Client, ProgrammeDetail, SeanceDetail } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -53,7 +57,105 @@ function toTimeString(d: Date): string {
   return `${h}:${min}`;
 }
 
-type PickerField = "date" | "debut" | "fin";
+// ─── Cross-platform date/time field ──────────────────────────────────────────
+
+function DateTimeField({
+  label,
+  value,
+  mode,
+  minimumDate,
+  onChange,
+}: {
+  label: string;
+  value: Date;
+  mode: "date" | "time";
+  minimumDate?: Date;
+  onChange: (d: Date) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [webText, setWebText] = useState(
+    mode === "date" ? toDateString(value) : toTimeString(value)
+  );
+
+  const display =
+    mode === "date"
+      ? value.toLocaleDateString("fr-FR", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })
+      : toTimeString(value);
+
+  const handleWebBlur = () => {
+    if (mode === "date") {
+      const parsed = new Date(webText + "T00:00:00");
+      if (!isNaN(parsed.getTime())) onChange(parsed);
+    } else {
+      const parts = webText.split(":");
+      const h = parseInt(parts[0] ?? "0", 10);
+      const m = parseInt(parts[1] ?? "0", 10);
+      if (!isNaN(h) && !isNaN(m)) {
+        const d = new Date(value);
+        d.setHours(h, m, 0, 0);
+        onChange(d);
+      }
+    }
+  };
+
+  if (Platform.OS === "web") {
+    return (
+      <View className="mb-4">
+        <Text className="text-gray-400 text-xs mb-2">{label}</Text>
+        <TextInput
+          value={webText}
+          onChangeText={setWebText}
+          onBlur={handleWebBlur}
+          placeholder={mode === "date" ? "AAAA-MM-JJ" : "HH:MM"}
+          placeholderTextColor="#6B7280"
+          style={{
+            backgroundColor: "#2D2D2D",
+            borderRadius: 12,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            color: "#fff",
+            fontSize: 14,
+            borderWidth: 1,
+            borderColor: "#3D3D3D",
+          }}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View className="mb-4">
+      <Text className="text-gray-400 text-xs mb-2">{label}</Text>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        className={`bg-[#2D2D2D] border rounded-xl px-4 py-3 ${
+          open ? "border-primary" : "border-[#3D3D3D]"
+        }`}
+      >
+        <Text className="text-white text-sm">{display}</Text>
+      </Pressable>
+      {open && (
+        <DateTimePicker
+          value={value}
+          mode={mode}
+          display={Platform.OS === "ios" ? (mode === "date" ? "inline" : "spinner") : "default"}
+          minimumDate={minimumDate}
+          is24Hour
+          onChange={(_event: DateTimePickerEvent, selected?: Date) => {
+            if (Platform.OS === "android") setOpen(false);
+            if (selected) onChange(selected);
+          }}
+          themeVariant="dark"
+        />
+      )}
+    </View>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Seance row
@@ -63,10 +165,12 @@ function SeanceRow({
   seance,
   onPlanifier,
   onManageExercices,
+  onInscrire,
 }: {
   seance: SeanceDetail;
   onPlanifier: () => void;
   onManageExercices: () => void;
+  onInscrire: () => void;
 }) {
   const isPlanned = !!seance.jour_prevu && seance.jour_prevu !== "1970-01-01";
   const isDone = seance.statut === "terminee" || seance.statut === "done";
@@ -135,6 +239,14 @@ function SeanceRow({
             <Text className="text-primary text-xs font-bold">Planifier</Text>
           </Pressable>
         )}
+        {isPlanned && !isDone && !isMissed && (
+          <Pressable
+            onPress={onInscrire}
+            className="bg-[#6366F1]/20 border border-[#6366F1]/40 rounded-xl px-3 py-2"
+          >
+            <Text style={{ color: "#6366F1", fontSize: 12, fontWeight: "700" }}>Inscrire</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -165,7 +277,6 @@ export default function ProgrammeDetailScreen() {
     d.setHours(d.getHours() + 2, 0, 0, 0);
     return d;
   });
-  const [pickerField, setPickerField] = useState<PickerField | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -174,10 +285,19 @@ export default function ProgrammeDetailScreen() {
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
+  const [inscriptionSeance, setInscriptionSeance] = useState<SeanceDetail | null>(null);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [clientSearch, setClientSearch] = useState("");
+  const [addingClientId, setAddingClientId] = useState<number | null>(null);
+  const [addParticipantError, setAddParticipantError] = useState<string | null>(null);
+  const addingRef = useRef(false);
+
   const sheetRef = useRef<BottomSheet>(null);
   const createSheetRef = useRef<BottomSheet>(null);
+  const inscriptionSheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ["55%", "75%"], []);
   const createSnapPoints = useMemo(() => ["40%"], []);
+  const inscriptionSnapPoints = useMemo(() => ["60%", "90%"], []);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -199,20 +319,8 @@ export default function ProgrammeDetailScreen() {
   const openPlanSheet = useCallback((seance: SeanceDetail) => {
     setSelectedSeance(seance);
     setSaveError(null);
-    setPickerField(null);
     sheetRef.current?.expand();
   }, []);
-
-  const handleDateChange = useCallback(
-    (_event: DateTimePickerEvent, selected?: Date) => {
-      if (Platform.OS === "android") setPickerField(null);
-      if (!selected) return;
-      if (pickerField === "date") setPlanDate(selected);
-      else if (pickerField === "debut") setPlanDebut(selected);
-      else if (pickerField === "fin") setPlanFin(selected);
-    },
-    [pickerField]
-  );
 
   const handleSave = useCallback(async () => {
     if (!selectedSeance) return;
@@ -220,6 +328,7 @@ export default function ProgrammeDetailScreen() {
     setSaveError(null);
     try {
       await planifierSeance(selectedSeance.id, {
+        titre: selectedSeance.titre,
         jour_prevu: toDateString(planDate),
         heure_debut: toTimeString(planDebut),
         heure_fin: toTimeString(planFin),
@@ -261,6 +370,48 @@ export default function ProgrammeDetailScreen() {
     }
   }, [newSeanceTitre, programmeId, load]);
 
+  const openInscription = useCallback(async (seance: SeanceDetail) => {
+    setInscriptionSeance(seance);
+    setClientSearch("");
+    setAddParticipantError(null);
+    if (clients.length === 0) {
+      try {
+        const data = await fetchClients();
+        setClients(data);
+      } catch { /* ignore */ }
+    }
+    inscriptionSheetRef.current?.expand();
+  }, [clients]);
+
+  const handleAddParticipant = useCallback(async (client: Client) => {
+    if (!inscriptionSeance || addingRef.current) return;
+    addingRef.current = true;
+    setAddingClientId(client.id);
+    setAddParticipantError(null);
+    try {
+      await addParticipant(inscriptionSeance.id, client.id);
+      inscriptionSheetRef.current?.close();
+    } catch (err) {
+      setAddParticipantError(
+        (err as { message?: string })?.message ?? "Impossible d'ajouter le participant."
+      );
+    } finally {
+      addingRef.current = false;
+      setAddingClientId(null);
+    }
+  }, [inscriptionSeance]);
+
+  const filteredClients = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter(
+      (c) =>
+        c.prenom?.toLowerCase().includes(q) ||
+        c.nom?.toLowerCase().includes(q) ||
+        c.email?.toLowerCase().includes(q)
+    );
+  }, [clients, clientSearch]);
+
   const renderBackdrop = useCallback(
     (props: Parameters<typeof BottomSheetBackdrop>[0]) => (
       <BottomSheetBackdrop
@@ -277,7 +428,11 @@ export default function ProgrammeDetailScreen() {
     <SafeAreaView className="flex-1 bg-background">
       {/* Header */}
       <View className="flex-row items-center px-6 pt-6 pb-4">
-        <Pressable onPress={() => router.back()} className="mr-4" hitSlop={12}>
+        <Pressable
+          onPress={() => router.push("/(tabs)/coach/programmes" as never)}
+          className="mr-4"
+          hitSlop={12}
+        >
           <Text className="text-primary text-xl">←</Text>
         </Pressable>
         <Text
@@ -315,6 +470,7 @@ export default function ProgrammeDetailScreen() {
               onManageExercices={() =>
                 router.push(`/(tabs)/coach/seances/${item.id}` as never)
               }
+              onInscrire={() => openInscription(item)}
             />
           )}
           contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}
@@ -459,91 +615,27 @@ export default function ProgrammeDetailScreen() {
             </View>
           )}
 
-          {/* Date */}
-          <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-2">Date</Text>
-            <Pressable
-              onPress={() =>
-                setPickerField(pickerField === "date" ? null : "date")
-              }
-              className={`bg-[#2D2D2D] border rounded-xl px-4 py-3 ${
-                pickerField === "date" ? "border-primary" : "border-[#3D3D3D]"
-              }`}
-            >
-              <Text className="text-white text-sm">
-                {planDate.toLocaleDateString("fr-FR", {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}
-              </Text>
-            </Pressable>
-            {pickerField === "date" && (
-              <DateTimePicker
-                value={planDate}
-                mode="date"
-                display={Platform.OS === "ios" ? "inline" : "default"}
-                minimumDate={new Date()}
-                onChange={handleDateChange}
-                themeVariant="dark"
-              />
-            )}
-          </View>
+          <DateTimeField
+            label="Date"
+            value={planDate}
+            mode="date"
+            minimumDate={new Date()}
+            onChange={setPlanDate}
+          />
 
-          {/* Heure début */}
-          <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-2">Heure de début</Text>
-            <Pressable
-              onPress={() =>
-                setPickerField(pickerField === "debut" ? null : "debut")
-              }
-              className={`bg-[#2D2D2D] border rounded-xl px-4 py-3 ${
-                pickerField === "debut" ? "border-primary" : "border-[#3D3D3D]"
-              }`}
-            >
-              <Text className="text-white text-sm">
-                {toTimeString(planDebut)}
-              </Text>
-            </Pressable>
-            {pickerField === "debut" && (
-              <DateTimePicker
-                value={planDebut}
-                mode="time"
-                display={Platform.OS === "ios" ? "spinner" : "default"}
-                is24Hour
-                onChange={handleDateChange}
-                themeVariant="dark"
-              />
-            )}
-          </View>
+          <DateTimeField
+            label="Heure de début"
+            value={planDebut}
+            mode="time"
+            onChange={setPlanDebut}
+          />
 
-          {/* Heure fin */}
-          <View className="mb-6">
-            <Text className="text-gray-400 text-xs mb-2">Heure de fin</Text>
-            <Pressable
-              onPress={() =>
-                setPickerField(pickerField === "fin" ? null : "fin")
-              }
-              className={`bg-[#2D2D2D] border rounded-xl px-4 py-3 ${
-                pickerField === "fin" ? "border-primary" : "border-[#3D3D3D]"
-              }`}
-            >
-              <Text className="text-white text-sm">
-                {toTimeString(planFin)}
-              </Text>
-            </Pressable>
-            {pickerField === "fin" && (
-              <DateTimePicker
-                value={planFin}
-                mode="time"
-                display={Platform.OS === "ios" ? "spinner" : "default"}
-                is24Hour
-                onChange={handleDateChange}
-                themeVariant="dark"
-              />
-            )}
-          </View>
+          <DateTimeField
+            label="Heure de fin"
+            value={planFin}
+            mode="time"
+            onChange={setPlanFin}
+          />
 
           <Pressable
             onPress={handleSave}
@@ -559,6 +651,89 @@ export default function ProgrammeDetailScreen() {
             )}
           </Pressable>
         </BottomSheetScrollView>
+      </BottomSheet>
+
+      {/* Inscription BottomSheet */}
+      <BottomSheet
+        ref={inscriptionSheetRef}
+        index={-1}
+        snapPoints={inscriptionSnapPoints}
+        enablePanDownToClose
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{ backgroundColor: "#1E1E1E" }}
+        handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
+        keyboardBehavior="interactive"
+        keyboardBlurBehavior="restore"
+      >
+        <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 4 }}>
+          <Text className="text-white font-black italic uppercase tracking-tighter text-lg mb-1">
+            INSCRIRE UN CLIENT
+          </Text>
+          {inscriptionSeance && (
+            <Text className="text-gray-500 text-sm mb-4">{inscriptionSeance.titre}</Text>
+          )}
+          {addParticipantError && (
+            <View className="bg-red-900/40 border border-red-700 rounded-xl px-4 py-3 mb-3">
+              <Text className="text-red-400 text-sm">{addParticipantError}</Text>
+            </View>
+          )}
+          <TextInput
+            value={clientSearch}
+            onChangeText={setClientSearch}
+            placeholder="Rechercher un client…"
+            placeholderTextColor="#6B7280"
+            style={{
+              backgroundColor: "#2D2D2D",
+              borderRadius: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 10,
+              color: "#fff",
+              fontSize: 14,
+              borderWidth: 1,
+              borderColor: "#3D3D3D",
+              marginBottom: 12,
+            }}
+          />
+        </View>
+        <BottomSheetFlatList
+          data={filteredClients}
+          keyExtractor={(item) => String(item.id)}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}
+          renderItem={({ item }) => {
+            const fullName = `${item.prenom ?? ""} ${item.nom ?? ""}`.trim();
+            const initials = ((item.prenom?.[0] ?? "") + (item.nom?.[0] ?? "")).toUpperCase() || "?";
+            const isThisLoading = addingClientId === item.id;
+            const isAnyLoading = addingClientId !== null;
+            return (
+              <Pressable
+                onPress={() => !isAnyLoading && handleAddParticipant(item)}
+                disabled={isAnyLoading}
+                style={{ opacity: isAnyLoading && !isThisLoading ? 0.4 : 1 }}
+                className="flex-row items-center bg-[#2D2D2D] border border-[#3D3D3D] rounded-xl px-4 py-3 mb-2"
+              >
+                <View className="w-9 h-9 rounded-xl bg-primary/20 items-center justify-center mr-3">
+                  <Text className="text-primary text-xs font-black">{initials}</Text>
+                </View>
+                <View className="flex-1">
+                  <Text className="text-white text-sm font-semibold">{fullName}</Text>
+                  <Text className="text-gray-500 text-xs mt-0.5">{item.email}</Text>
+                </View>
+                {isThisLoading ? (
+                  <ActivityIndicator size="small" color="#FF6B00" />
+                ) : (
+                  <Text className="text-primary text-sm font-bold">+</Text>
+                )}
+              </Pressable>
+            );
+          }}
+          ListEmptyComponent={
+            <View className="items-center py-8">
+              <Text className="text-gray-500 text-sm">
+                {clients.length === 0 ? "Chargement…" : "Aucun client trouvé"}
+              </Text>
+            </View>
+          }
+        />
       </BottomSheet>
     </SafeAreaView>
   );

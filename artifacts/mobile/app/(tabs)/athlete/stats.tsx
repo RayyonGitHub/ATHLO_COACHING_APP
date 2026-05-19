@@ -1,5 +1,5 @@
-import { router } from "expo-router";
-import React, { useRef } from "react";
+import { router, useFocusEffect } from "expo-router";
+import React, { useCallback, useRef } from "react";
 import {
   Animated,
   Dimensions,
@@ -9,13 +9,15 @@ import {
   Text,
   View,
 } from "react-native";
-import { BarChart, LineChart } from "react-native-chart-kit";
+import { BarChart } from "react-native-chart-kit";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { SectionHeader } from "@/components/SectionHeader";
+import { muted } from "@/lib/design-tokens";
 import { useAthleteStats } from "@/hooks/useAthleteStats";
+import type { AthletePersonalRecord, AthleteRecentSession } from "@/lib/types";
 
-const SCREEN_W = Dimensions.get("window").width;
-const CHART_W = SCREEN_W - 48;
+const CHART_W = Dimensions.get("window").width - 48;
 
 // ---------------------------------------------------------------------------
 // Skeleton
@@ -49,8 +51,20 @@ function KpiCard({ icon, label, value, color }: { icon: string; label: string; v
       className="flex-1 bg-card border border-border rounded-2xl p-4"
       style={{ borderTopWidth: 3, borderTopColor: color }}
     >
-      <Text style={{ fontSize: 20 }}>{icon}</Text>
-      <Text className="text-white font-black text-xl mt-2">{value}</Text>
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 18,
+          backgroundColor: muted(color, 0.15),
+          alignItems: "center",
+          justifyContent: "center",
+          marginBottom: 8,
+        }}
+      >
+        <Text style={{ fontSize: 18 }}>{icon}</Text>
+      </View>
+      <Text className="text-white font-black text-xl">{value}</Text>
       <Text className="text-gray-500 text-xs mt-0.5 uppercase font-bold" numberOfLines={1}>
         {label}
       </Text>
@@ -113,6 +127,136 @@ function MuscleDistribution({ data }: { data: { name: string; value: number }[] 
 }
 
 // ---------------------------------------------------------------------------
+// Personal Records
+// ---------------------------------------------------------------------------
+
+const CAT_COLOR: Record<string, string> = {
+  FORCE: "#FF6B00",
+  CARDIO: "#22C55E",
+  SOUPLESSE: "#6366F1",
+  ALTERO: "#F59E0B",
+  GYM: "#EC4899",
+};
+const CAT_ICON: Record<string, string> = {
+  FORCE: "💪", CARDIO: "🏃", SOUPLESSE: "🧘", ALTERO: "🏋️", GYM: "🤸",
+};
+
+function PersonalRecordRow({ item, rank }: { item: AthletePersonalRecord; rank: number }) {
+  const color = CAT_COLOR[item.categorie] ?? "#6B7280";
+  const icon = CAT_ICON[item.categorie] ?? "🏅";
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: "#1C1C1C",
+        gap: 12,
+      }}
+    >
+      {/* Rank */}
+      <View style={{ width: 28, alignItems: "center" }}>
+        {rank <= 3 ? (
+          <Text style={{ fontSize: 16 }}>
+            {rank === 1 ? "🥇" : rank === 2 ? "🥈" : "🥉"}
+          </Text>
+        ) : (
+          <Text style={{ color: "#3D3D3D", fontSize: 12, fontWeight: "800" }}>
+            {String(rank).padStart(2, "0")}
+          </Text>
+        )}
+      </View>
+
+      {/* Category icon pill */}
+      <View
+        style={{
+          width: 38,
+          height: 38,
+          borderRadius: 10,
+          backgroundColor: muted(color, 0.15),
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Text style={{ fontSize: 16 }}>{icon}</Text>
+      </View>
+
+      {/* Name */}
+      <View style={{ flex: 1 }}>
+        <Text
+          style={{ color: "#F1F1F1", fontWeight: "800", fontSize: 13 }}
+          numberOfLines={1}
+        >
+          {item.exercice}
+        </Text>
+        <Text style={{ color: "#6B7280", fontSize: 10, marginTop: 2, textTransform: "uppercase", fontWeight: "700" }}>
+          {item.categorie}
+        </Text>
+      </View>
+
+      {/* Best weight badge */}
+      <View
+        style={{
+          backgroundColor: muted(color, 0.12),
+          borderRadius: 10,
+          paddingHorizontal: 10,
+          paddingVertical: 5,
+          borderWidth: 1,
+          borderColor: muted(color, 0.25),
+          alignItems: "center",
+        }}
+      >
+        <Text style={{ color, fontWeight: "900", fontSize: 16 }}>
+          {item.best_weight % 1 === 0 ? item.best_weight : item.best_weight.toFixed(1)}
+          <Text style={{ fontSize: 10, fontWeight: "700" }}>kg</Text>
+        </Text>
+        <Text style={{ color: "#6B7280", fontSize: 9, fontWeight: "700" }}>
+          {item.best_reps} reps
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Recent sessions
+// ---------------------------------------------------------------------------
+
+function RecentSessionRow({ item }: { item: AthleteRecentSession }) {
+  const vol = item.volume_total;
+  const volStr = vol >= 1000 ? `${Math.round(vol / 1000)}k kg` : `${vol} kg`;
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: "#111111",
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: "#1E1E1E",
+        marginBottom: 8,
+        overflow: "hidden",
+      }}
+    >
+      <View style={{ width: 3, alignSelf: "stretch", backgroundColor: "#FF6B00" }} />
+      <View style={{ flex: 1, paddingHorizontal: 12, paddingVertical: 10, gap: 2 }}>
+        <Text style={{ color: "#F1F1F1", fontWeight: "800", fontSize: 13 }} numberOfLines={1}>
+          {item.titre}
+        </Text>
+        <Text style={{ color: "#6B7280", fontSize: 11 }}>
+          {item.nb_exercices} exercice{item.nb_exercices > 1 ? "s" : ""}
+        </Text>
+      </View>
+      <View style={{ alignItems: "flex-end", paddingRight: 12, gap: 2 }}>
+        <Text style={{ color: "#FF6B00", fontWeight: "900", fontSize: 13 }}>{volStr}</Text>
+        <Text style={{ color: "#4B5563", fontSize: 10 }}>{item.date}</Text>
+      </View>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
@@ -137,16 +281,17 @@ const baseChartConfig = {
 export default function AthleteStatsScreen() {
   const { stats, activities, cardioChartData, isLoading, error, refetch } = useAthleteStats();
 
+  useFocusEffect(useCallback(() => { void refetch(); }, [refetch]));
+
   const hasCardio = activities.length > 0;
   const totalKm = activities.reduce((sum, a) => sum + a.distance / 1000, 0).toFixed(1);
-
-  const volumeLabels = (stats?.volume_history ?? []).map((p) => p.day);
-  const volumeValues = (stats?.volume_history ?? []).map((p) => p.volume);
-  const hasVolumeData = volumeValues.some((v) => v > 0);
 
   const cardioLabels = cardioChartData.map((p) => p.label);
   const cardioValues = cardioChartData.map((p) => p.value);
   const hasCardioData = cardioValues.some((v) => v > 0);
+
+  const prs = stats?.personal_records ?? [];
+  const recentSessions = stats?.recent_sessions ?? [];
 
   return (
     <SafeAreaView className="flex-1 bg-background">
@@ -179,9 +324,7 @@ export default function AthleteStatsScreen() {
           )}
 
           {/* KPI 2×2 */}
-          <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
-            RÉSUMÉ
-          </Text>
+          <SectionHeader title="RÉSUMÉ" />
           {isLoading ? (
             <View className="gap-3 mb-6">
               <View className="flex-row gap-3">
@@ -218,46 +361,52 @@ export default function AthleteStatsScreen() {
             </View>
           ) : null}
 
-          {/* Volume history — LineChart avec area fill */}
-          <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
-            PROGRESSION MUSCU
-          </Text>
-          <View className="bg-card border border-border rounded-2xl p-4 mb-6 overflow-hidden">
+          {/* Personal Records */}
+          <SectionHeader title="RECORDS PERSONNELS" />
+          <View className="bg-card border border-border rounded-2xl px-4 mb-6">
             {isLoading ? (
-              <Skeleton h={140} />
-            ) : hasVolumeData ? (
-              <LineChart
-                data={{
-                  labels: volumeLabels,
-                  datasets: [{ data: volumeValues.length ? volumeValues : [0] }],
-                }}
-                width={CHART_W - 32}
-                height={160}
-                withDots
-                withInnerLines={false}
-                withOuterLines={false}
-                withShadow
-                bezier
-                chartConfig={{
-                  ...baseChartConfig,
-                  color: () => "#FF6B00",
-                  propsForDots: { r: "4", strokeWidth: "2", stroke: "#FF6B00" },
-                  fillShadowGradient: "#FF6B00",
-                  fillShadowGradientOpacity: 0.15,
-                }}
-                style={{ borderRadius: 12, marginLeft: -16 }}
-              />
+              <>
+                <Skeleton h={54} className="mb-2" />
+                <Skeleton h={54} className="mb-2" />
+                <Skeleton h={54} />
+              </>
+            ) : prs.length > 0 ? (
+              prs.map((pr, i) => (
+                <PersonalRecordRow key={pr.exercice} item={pr} rank={i + 1} />
+              ))
             ) : (
               <View className="items-center py-10">
-                <Text className="text-gray-500 text-sm">Aucune donnée de volume</Text>
+                <Text style={{ fontSize: 36, marginBottom: 8 }}>🏅</Text>
+                <Text className="text-gray-400 font-semibold text-sm mb-1">Aucun record encore</Text>
+                <Text className="text-gray-600 text-xs text-center">
+                  Complétez des séances avec des poids pour voir vos records
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Recent sessions */}
+          <SectionHeader title="DERNIÈRES SÉANCES" />
+          <View className="mb-6">
+            {isLoading ? (
+              <>
+                <Skeleton h={60} className="mb-2" />
+                <Skeleton h={60} className="mb-2" />
+                <Skeleton h={60} />
+              </>
+            ) : recentSessions.length > 0 ? (
+              recentSessions.map((s, i) => (
+                <RecentSessionRow key={i} item={s} />
+              ))
+            ) : (
+              <View className="bg-card border border-border rounded-2xl p-6 items-center">
+                <Text className="text-gray-500 text-sm">Aucune séance enregistrée</Text>
               </View>
             )}
           </View>
 
           {/* Répartition musculaire */}
-          <Text className="text-white font-black italic uppercase tracking-tighter text-base mb-3">
-            RÉPARTITION MUSCULAIRE
-          </Text>
+          <SectionHeader title="RÉPARTITION MUSCULAIRE" />
           <View className="bg-card border border-border rounded-2xl p-4 mb-6">
             {isLoading ? (
               <>
@@ -271,15 +420,17 @@ export default function AthleteStatsScreen() {
           </View>
 
           {/* Cardio Strava */}
-          <View className="flex-row items-center justify-between mb-3">
-            <Text className="text-white font-black italic uppercase tracking-tighter text-base">
-              ACTIVITÉS CARDIO — 7 JOURS
-            </Text>
-            <View className="flex-row items-center gap-1">
-              <View className="w-2 h-2 rounded-full" style={{ backgroundColor: "#FC4C02" }} />
-              <Text className="text-xs font-bold" style={{ color: "#FC4C02" }}>STRAVA</Text>
-            </View>
-          </View>
+          <SectionHeader
+            title="ACTIVITÉS CARDIO — 7 JOURS"
+            right={
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#FC4C02" }} />
+                <Text style={{ fontSize: 11, fontWeight: "800", color: "#FC4C02", letterSpacing: 0.3 }}>
+                  STRAVA
+                </Text>
+              </View>
+            }
+          />
           <View className="bg-card border border-border rounded-2xl p-4 mb-6 overflow-hidden">
             {isLoading ? (
               <Skeleton h={140} />

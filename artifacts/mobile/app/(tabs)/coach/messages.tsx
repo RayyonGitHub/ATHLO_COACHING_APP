@@ -1,8 +1,8 @@
 import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetFlatList,
-  BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
+import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, {
   useCallback,
@@ -15,87 +15,105 @@ import {
   ActivityIndicator,
   FlatList,
   Pressable,
+  RefreshControl,
   Text,
   TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { EmptyState } from "@/components/EmptyState";
+import { SearchBar } from "@/components/SearchBar";
+import { ShimmerRow } from "@/components/Shimmer";
 import { fetchContacts, createConversation } from "@/lib/messages-api";
 import { useMessages } from "@/hooks/useMessages";
 import type { Contact, Conversation } from "@/lib/types";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function formatTime(dateStr: string | null): string {
   if (!dateStr) return "";
   const d = new Date(dateStr);
   const now = new Date();
   const diffDays = Math.floor((now.getTime() - d.getTime()) / 86400000);
-  if (diffDays === 0) {
-    return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  }
-  if (diffDays < 7) {
-    return d.toLocaleDateString("fr-FR", { weekday: "short" });
-  }
+  if (diffDays === 0) return d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  if (diffDays < 7) return d.toLocaleDateString("fr-FR", { weekday: "short" });
   return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 }
 
 function initials(name: string): string {
-  return name
-    .split(" ")
-    .slice(0, 2)
-    .map((w) => w[0] ?? "")
-    .join("")
-    .toUpperCase();
+  return name.split(" ").slice(0, 2).map((w) => w[0] ?? "").join("").toUpperCase();
 }
 
-// ---------------------------------------------------------------------------
-// Conversation card
-// ---------------------------------------------------------------------------
+const AVATAR_COLORS = ["#6366F1", "#22C55E", "#F59E0B", "#EC4899", "#14B8A6", "#8B5CF6"];
+function avatarColor(name: string): string {
+  const code = name.charCodeAt(0) + (name.charCodeAt(1) ?? 0);
+  return AVATAR_COLORS[code % AVATAR_COLORS.length] ?? "#6366F1";
+}
 
-function ConversationCard({
-  item,
-  onPress,
-}: {
-  item: Conversation;
-  onPress: () => void;
-}) {
+// ─── Conversation card ────────────────────────────────────────────────────────
+
+function ConversationCard({ item, onPress }: { item: Conversation; onPress: () => void }) {
   const hasUnread = item.unread_count > 0;
+  const ini = initials(item.display_name);
+  const accentColor = avatarColor(item.display_name);
+
   return (
     <Pressable
       onPress={onPress}
-      className="flex-row items-center bg-card border border-border rounded-2xl px-4 py-3 mb-2"
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: pressed ? "#1E1E1E" : hasUnread ? "#191919" : "#141414",
+        borderRadius: 18,
+        paddingHorizontal: 14,
+        paddingVertical: 13,
+        marginBottom: 8,
+        borderWidth: 1,
+        borderColor: hasUnread ? "#2A2A2A" : "#1A1A1A",
+        borderLeftWidth: hasUnread ? 3 : 1,
+        borderLeftColor: hasUnread ? "#FF6B00" : "#1A1A1A",
+      })}
     >
-      <View className="w-10 h-10 rounded-full bg-[#2D2D2D] items-center justify-center mr-3">
-        <Text className="text-white font-black text-sm">
-          {initials(item.display_name)}
-        </Text>
+      <View
+        style={{
+          width: 46,
+          height: 46,
+          borderRadius: 23,
+          backgroundColor: `${accentColor}1A`,
+          borderWidth: 1.5,
+          borderColor: `${accentColor}40`,
+          alignItems: "center",
+          justifyContent: "center",
+          marginRight: 13,
+        }}
+      >
+        <Text style={{ color: accentColor, fontWeight: "900", fontSize: 15 }}>{ini}</Text>
       </View>
-      <View className="flex-1 mr-2">
-        <View className="flex-row items-center justify-between mb-0.5">
+
+      <View style={{ flex: 1, marginRight: 8 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 3 }}>
           <Text
-            className={`text-sm flex-1 mr-2 ${hasUnread ? "text-white font-bold" : "text-gray-300 font-semibold"}`}
+            style={{
+              color: hasUnread ? "#FFFFFF" : "#D1D5DB",
+              fontWeight: hasUnread ? "700" : "500",
+              fontSize: 14,
+              flex: 1,
+              marginRight: 8,
+            }}
             numberOfLines={1}
           >
             {item.display_name}
           </Text>
-          <Text className="text-gray-500 text-xs">
-            {formatTime(item.last_message_time)}
-          </Text>
+          <Text style={{ color: "#4B5563", fontSize: 11 }}>{formatTime(item.last_message_time)}</Text>
         </View>
-        <View className="flex-row items-center justify-between">
-          <Text
-            className={`text-xs flex-1 mr-2 ${hasUnread ? "text-gray-300" : "text-gray-500"}`}
-            numberOfLines={1}
-          >
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={{ color: hasUnread ? "#9CA3AF" : "#4B5563", fontSize: 12, flex: 1, marginRight: 8 }} numberOfLines={1}>
             {item.last_message || item.subtitle}
           </Text>
           {hasUnread && (
-            <View className="bg-primary rounded-full min-w-[18px] h-[18px] items-center justify-center px-1">
-              <Text className="text-white text-xs font-black">
+            <View style={{ backgroundColor: "#FF6B00", borderRadius: 10, minWidth: 20, height: 20, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }}>
+              <Text style={{ color: "#fff", fontSize: 11, fontWeight: "900" }}>
                 {item.unread_count > 99 ? "99+" : item.unread_count}
               </Text>
             </View>
@@ -106,57 +124,72 @@ function ConversationCard({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Contact row (inside creation sheet)
-// ---------------------------------------------------------------------------
+// ─── Contact row (inside creation sheet) ─────────────────────────────────────
 
-function ContactRow({
-  contact,
-  selected,
-  onToggle,
-}: {
-  contact: Contact;
-  selected: boolean;
-  onToggle: () => void;
-}) {
+function ContactRow({ contact, selected, onToggle }: { contact: Contact; selected: boolean; onToggle: () => void }) {
+  const ini = initials(contact.name);
+  const accentColor = avatarColor(contact.name);
+
   return (
     <Pressable
       onPress={onToggle}
-      className={`flex-row items-center px-4 py-3 rounded-xl border mb-2 ${
-        selected ? "bg-primary/10 border-primary/50" : "bg-[#2D2D2D] border-[#3D3D3D]"
-      }`}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        borderRadius: 14,
+        marginBottom: 6,
+        backgroundColor: selected ? "rgba(255,107,0,0.08)" : pressed ? "#252525" : "#1E1E1E",
+        borderWidth: 1,
+        borderColor: selected ? "rgba(255,107,0,0.4)" : "#2D2D2D",
+      })}
     >
-      <View className="w-9 h-9 rounded-full bg-[#3D3D3D] items-center justify-center mr-3">
-        <Text className="text-white text-xs font-black">
-          {initials(contact.name)}
-        </Text>
+      <View
+        style={{
+          width: 40,
+          height: 40,
+          borderRadius: 20,
+          backgroundColor: `${accentColor}1A`,
+          borderWidth: 1,
+          borderColor: `${accentColor}40`,
+          alignItems: "center",
+          justifyContent: "center",
+          marginRight: 12,
+        }}
+      >
+        <Text style={{ color: accentColor, fontWeight: "900", fontSize: 13 }}>{ini}</Text>
       </View>
-      <View className="flex-1">
-        <Text className={`text-sm font-semibold ${selected ? "text-white" : "text-gray-300"}`}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: selected ? "#FFFFFF" : "#D1D5DB", fontWeight: "600", fontSize: 13 }}>
           {contact.name}
         </Text>
-        <Text className="text-gray-500 text-xs">{contact.role_label}</Text>
+        <Text style={{ color: "#6B7280", fontSize: 11, marginTop: 1 }}>{contact.role_label}</Text>
       </View>
       <View
-        className={`w-5 h-5 rounded-full border-2 items-center justify-center ${
-          selected ? "border-primary bg-primary" : "border-[#4D4D4D]"
-        }`}
+        style={{
+          width: 22,
+          height: 22,
+          borderRadius: 11,
+          borderWidth: 2,
+          borderColor: selected ? "#FF6B00" : "#3D3D3D",
+          backgroundColor: selected ? "#FF6B00" : "transparent",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
       >
-        {selected && <Text className="text-white text-xs">✓</Text>}
+        {selected && <Ionicons name="checkmark" size={13} color="#fff" />}
       </View>
     </Pressable>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Main screen
-// ---------------------------------------------------------------------------
+// ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function CoachMessages() {
   const { conversations, isLoading, error, refetch } = useMessages();
   const [search, setSearch] = useState("");
 
-  // Creation sheet state
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [groupTitle, setGroupTitle] = useState("");
@@ -200,15 +233,9 @@ export default function CoachMessages() {
 
   const handleCreate = useCallback(async () => {
     const ids = Array.from(selectedIds);
-    if (ids.length === 0) {
-      setCreateError("Sélectionnez au moins un contact.");
-      return;
-    }
+    if (ids.length === 0) { setCreateError("Sélectionnez au moins un contact."); return; }
     const isGroup = ids.length > 1;
-    if (isGroup && !groupTitle.trim()) {
-      setCreateError("Donnez un titre au groupe.");
-      return;
-    }
+    if (isGroup && !groupTitle.trim()) { setCreateError("Donnez un titre au groupe."); return; }
     setIsCreating(true);
     setCreateError(null);
     try {
@@ -221,9 +248,7 @@ export default function CoachMessages() {
       refetch();
       router.push(`/(tabs)/coach/messages/${conv.id}` as never);
     } catch (err) {
-      setCreateError(
-        (err as { message?: string })?.message ?? "Impossible de créer la conversation."
-      );
+      setCreateError((err as { message?: string })?.message ?? "Impossible de créer la conversation.");
     } finally {
       setIsCreating(false);
     }
@@ -231,12 +256,7 @@ export default function CoachMessages() {
 
   const renderBackdrop = useCallback(
     (props: Parameters<typeof BottomSheetBackdrop>[0]) => (
-      <BottomSheetBackdrop
-        {...props}
-        disappearsOnIndex={-1}
-        appearsOnIndex={0}
-        opacity={0.6}
-      />
+      <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} opacity={0.7} />
     ),
     []
   );
@@ -244,106 +264,144 @@ export default function CoachMessages() {
   const isGroup = selectedIds.size > 1;
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
-      <View className="px-6 pt-6 pb-3">
-        <Text className="text-white font-black italic uppercase tracking-tighter text-3xl mb-4">
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#121212" }}>
+      <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 12 }}>
+        <Text
+          style={{
+            color: "#FFFFFF",
+            fontWeight: "900",
+            fontStyle: "italic",
+            textTransform: "uppercase",
+            letterSpacing: -1,
+            fontSize: 30,
+            marginBottom: 14,
+          }}
+        >
           MESSAGES
         </Text>
-        <TextInput
+        <SearchBar
           value={search}
           onChangeText={setSearch}
-          placeholder="Rechercher une conversation..."
-          placeholderTextColor="#6B7280"
-          style={{
-            backgroundColor: "#1E1E1E",
-            borderRadius: 12,
-            paddingHorizontal: 14,
-            paddingVertical: 10,
-            color: "#fff",
-            fontSize: 14,
-            borderWidth: 1,
-            borderColor: "#2D2D2D",
-          }}
+          placeholder="Rechercher une conversation…"
         />
       </View>
 
-      {isLoading ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color="#FF6B00" size="large" />
-        </View>
-      ) : error ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <Text className="text-white font-semibold mb-2">Impossible de charger</Text>
-          <Text className="text-gray-500 text-sm text-center mb-4">{error}</Text>
-          <Pressable onPress={refetch} className="bg-primary rounded-xl px-6 py-2">
-            <Text className="text-white font-black text-xs uppercase">Réessayer</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={(item) => String(item.id)}
-          renderItem={({ item }) => (
-            <ConversationCard
-              item={item}
-              onPress={() =>
-                router.push(`/(tabs)/coach/messages/${item.id}` as never)
-              }
-            />
-          )}
-          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 100 }}
-          ListEmptyComponent={
-            <View className="items-center py-16">
-              <Text className="text-5xl mb-4">💬</Text>
-              <Text className="text-white font-semibold mb-1">
-                {search ? "Aucun résultat" : "Aucune conversation"}
-              </Text>
-              <Text className="text-gray-500 text-sm text-center">
-                {search
-                  ? "Essayez un autre terme"
-                  : "Appuyez sur + pour démarrer une conversation"}
-              </Text>
-            </View>
-          }
-        />
-      )}
+      <FlatList
+        data={isLoading ? [] : filtered}
+        keyExtractor={(item) => String(item.id)}
+        renderItem={({ item }) => (
+          <ConversationCard
+            item={item}
+            onPress={() => router.push(`/(tabs)/coach/messages/${item.id}` as never)}
+          />
+        )}
+        contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 110 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={isLoading}
+            onRefresh={refetch}
+            tintColor="#FF6B00"
+            colors={["#FF6B00"]}
+          />
+        }
+        ListHeaderComponent={
+          isLoading ? (
+            <View>{Array.from({ length: 6 }, (_, i) => <ShimmerRow key={i} />)}</View>
+          ) : null
+        }
+        ListEmptyComponent={
+          !isLoading ? (
+            error ? (
+              <EmptyState
+                icon="⚠️"
+                title="Impossible de charger"
+                subtitle={error}
+                action={{ label: "Réessayer", onPress: refetch }}
+              />
+            ) : (
+              <EmptyState
+                icon="💬"
+                title={search ? "Aucun résultat" : "Aucune conversation"}
+                subtitle={
+                  search
+                    ? "Essayez un autre terme"
+                    : "Appuyez sur + pour démarrer une conversation"
+                }
+              />
+            )
+          ) : null
+        }
+      />
 
       {/* FAB */}
       <Pressable
         onPress={openCreate}
-        style={{ position: "absolute", bottom: 24, right: 24 }}
-        className="w-14 h-14 rounded-full bg-primary items-center justify-center shadow-lg"
+        style={{
+          position: "absolute",
+          bottom: 24,
+          right: 24,
+          width: 56,
+          height: 56,
+          borderRadius: 18,
+          backgroundColor: "#FF6B00",
+          alignItems: "center",
+          justifyContent: "center",
+          shadowColor: "#FF6B00",
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.4,
+          shadowRadius: 12,
+          elevation: 10,
+        }}
+        hitSlop={8}
       >
-        <Text className="text-white text-3xl font-light" style={{ lineHeight: 36 }}>
-          +
-        </Text>
+        <Ionicons name="create-outline" size={22} color="#fff" />
       </Pressable>
 
-      {/* Création conversation BottomSheet */}
+      {/* Creation BottomSheet */}
       <BottomSheet
         ref={sheetRef}
         index={-1}
         snapPoints={snapPoints}
         enablePanDownToClose
         backdropComponent={renderBackdrop}
-        backgroundStyle={{ backgroundColor: "#1E1E1E" }}
-        handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
+        backgroundStyle={{ backgroundColor: "#141414" }}
+        handleIndicatorStyle={{ backgroundColor: "#3D3D3D", width: 36 }}
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
       >
-        <View className="px-6 pb-3">
-          <Text className="text-white font-black italic uppercase tracking-tighter text-lg mb-1">
+        <View style={{ paddingHorizontal: 24, paddingBottom: 12 }}>
+          <Text
+            style={{
+              color: "#FFFFFF",
+              fontWeight: "900",
+              fontStyle: "italic",
+              textTransform: "uppercase",
+              fontSize: 18,
+              letterSpacing: -0.5,
+              marginBottom: 4,
+            }}
+          >
             NOUVELLE CONVERSATION
           </Text>
-          <Text className="text-gray-500 text-xs mb-3">
+          <Text style={{ color: "#6B7280", fontSize: 12, marginBottom: 14 }}>
             {selectedIds.size === 0
               ? "Sélectionnez un ou plusieurs clients"
               : `${selectedIds.size} sélectionné${selectedIds.size > 1 ? "s" : ""}`}
           </Text>
 
           {createError && (
-            <View className="bg-red-900/40 border border-red-700 rounded-xl px-4 py-2 mb-3">
-              <Text className="text-red-400 text-sm">{createError}</Text>
+            <View
+              style={{
+                backgroundColor: "rgba(239,68,68,0.1)",
+                borderWidth: 1,
+                borderColor: "rgba(239,68,68,0.3)",
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                marginBottom: 12,
+              }}
+            >
+              <Text style={{ color: "#F87171", fontSize: 13 }}>{createError}</Text>
             </View>
           )}
 
@@ -352,16 +410,16 @@ export default function CoachMessages() {
               value={groupTitle}
               onChangeText={setGroupTitle}
               placeholder="Nom du groupe"
-              placeholderTextColor="#6B7280"
+              placeholderTextColor="#4B5563"
               style={{
-                backgroundColor: "#2D2D2D",
+                backgroundColor: "#1E1E1E",
                 borderRadius: 12,
-                paddingHorizontal: 12,
-                paddingVertical: 10,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
                 color: "#fff",
                 fontSize: 14,
                 borderWidth: 1,
-                borderColor: "#3D3D3D",
+                borderColor: "#2D2D2D",
                 marginBottom: 12,
               }}
             />
@@ -378,10 +436,10 @@ export default function CoachMessages() {
               onToggle={() => toggleContact(item.id)}
             />
           )}
-          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 100 }}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 120 }}
           ListEmptyComponent={
-            <View className="items-center py-8">
-              <Text className="text-gray-500 text-sm">Chargement des contacts...</Text>
+            <View style={{ alignItems: "center", paddingVertical: 32 }}>
+              <Text style={{ color: "#6B7280", fontSize: 13 }}>Chargement des contacts…</Text>
             </View>
           }
           ListFooterComponent={
@@ -389,12 +447,28 @@ export default function CoachMessages() {
               <Pressable
                 onPress={handleCreate}
                 disabled={isCreating}
-                className={`bg-primary rounded-xl py-4 items-center mt-2 ${isCreating ? "opacity-60" : ""}`}
+                style={{
+                  backgroundColor: "#FF6B00",
+                  borderRadius: 16,
+                  paddingVertical: 16,
+                  alignItems: "center",
+                  marginTop: 8,
+                  opacity: isCreating ? 0.6 : 1,
+                }}
               >
                 {isCreating ? (
                   <ActivityIndicator color="#fff" />
                 ) : (
-                  <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
+                  <Text
+                    style={{
+                      color: "#fff",
+                      fontWeight: "900",
+                      fontStyle: "italic",
+                      textTransform: "uppercase",
+                      letterSpacing: -0.5,
+                      fontSize: 13,
+                    }}
+                  >
                     {isGroup ? "CRÉER LE GROUPE" : "DÉMARRER LA CONVERSATION"}
                   </Text>
                 )}
