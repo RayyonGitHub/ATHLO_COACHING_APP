@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
@@ -15,6 +16,7 @@ import {
   ActivityIndicator,
   FlatList,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -37,100 +39,260 @@ const OFFER_OPTIONS: { value: OfferType | "tous"; label: string }[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// Search bar
+// ---------------------------------------------------------------------------
+
+function SearchBar({
+  value,
+  onChangeText,
+  onPressFilters,
+  hasActiveFilters,
+}: {
+  value: string;
+  onChangeText: (text: string) => void;
+  onPressFilters: () => void;
+  hasActiveFilters: boolean;
+}) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <View
+        style={{
+          flex: 1,
+          flexDirection: "row",
+          alignItems: "center",
+          backgroundColor: "#1E1E1E",
+          borderWidth: 1,
+          borderColor: "#2D2D2D",
+          borderRadius: 12,
+          paddingHorizontal: 14,
+          height: 48,
+          gap: 10,
+        }}
+      >
+        <Ionicons name="search-outline" size={18} color="#6B7280" />
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          placeholder="Nom, ville, spécialité…"
+          placeholderTextColor="#6B7280"
+          style={{ flex: 1, color: "#fff", fontSize: 14 }}
+        />
+      </View>
+      <Pressable
+        onPress={onPressFilters}
+        style={{
+          height: 48,
+          paddingHorizontal: 14,
+          borderRadius: 10,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: hasActiveFilters ? "#FF6B00" : "#2D2D2D",
+          flexDirection: "row",
+          gap: 6,
+        }}
+        hitSlop={8}
+      >
+        <Ionicons
+          name="options-outline"
+          size={14}
+          color={hasActiveFilters ? "#fff" : "#9CA3AF"}
+        />
+        <Text
+          style={{
+            color: hasActiveFilters ? "#fff" : "#9CA3AF",
+            fontSize: 12,
+            fontWeight: "700",
+          }}
+        >
+          FILTRES
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Coach card
 // ---------------------------------------------------------------------------
 
+type CoachWithDist = CoachCard & { distance_km?: number | null };
+
+function StarRow({ note, avis }: { note: number; avis: number }) {
+  const filled = Math.round(note);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
+      {Array.from({ length: 5 }, (_, i) => (
+        <Text
+          key={i}
+          style={{ color: i < filled ? "#FF6B00" : "#374151", fontSize: 13, marginRight: 1 }}
+        >
+          ★
+        </Text>
+      ))}
+      <Text style={{ color: "#6B7280", fontSize: 11, marginLeft: 6 }}>
+        {note.toFixed(1)} ({avis} avis)
+      </Text>
+    </View>
+  );
+}
+
 function CoachCardItem({ coach }: { coach: CoachCard }) {
-  const tarифValues = [
+  const c = coach as CoachWithDist;
+  const tarifValues = [
     coach.tarifs.seance,
     coach.tarifs.pack,
     coach.tarifs.abonnement,
   ].filter((v): v is number => v != null);
-  const minTarif = tarифValues.length > 0 ? Math.min(...tarифValues) : null;
+  const minTarif = tarifValues.length > 0 ? Math.min(...tarifValues) : null;
 
   return (
-    <Pressable
-      onPress={() =>
-        router.push(`/(tabs)/prospect/checkout?coachId=${coach.id}`)
-      }
-      className="bg-card border border-border rounded-2xl px-4 py-4 mb-3"
+    <View
+      style={{
+        backgroundColor: "#1E1E1E",
+        borderWidth: 1,
+        borderColor: "#2D2D2D",
+        borderRadius: 20,
+        padding: 16,
+        marginBottom: 12,
+        position: "relative",
+      }}
     >
-      <View className="flex-row items-center mb-3">
-        <View className="w-12 h-12 rounded-full bg-primary/20 items-center justify-center mr-3">
-          <Text className="text-primary font-black text-base">
+      {/* Distance badge — absolute top-right */}
+      {c.distance_km != null && (
+        <View
+          style={{
+            position: "absolute",
+            top: 14,
+            right: 14,
+            backgroundColor: "#2D2D2D",
+            borderRadius: 999,
+            paddingHorizontal: 9,
+            paddingVertical: 4,
+          }}
+        >
+          <Text style={{ color: "#9CA3AF", fontSize: 10, fontWeight: "700" }}>
+            {c.distance_km.toFixed(1)} km
+          </Text>
+        </View>
+      )}
+
+      {/* Row 1: Avatar + name + specialty badge */}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          marginBottom: 8,
+          paddingRight: c.distance_km != null ? 56 : 0,
+        }}
+      >
+        <View
+          style={{
+            width: 52,
+            height: 52,
+            borderRadius: 26,
+            backgroundColor: "rgba(255,107,0,0.15)",
+            alignItems: "center",
+            justifyContent: "center",
+            marginRight: 12,
+          }}
+        >
+          <Text style={{ color: "#FF6B00", fontWeight: "900", fontSize: 17 }}>
             {(coach.prenom[0] ?? "").toUpperCase()}
             {(coach.nom[0] ?? "").toUpperCase()}
           </Text>
         </View>
-        <View className="flex-1">
-          <Text className="text-white font-bold text-base" numberOfLines={1}>
+        <View style={{ flex: 1 }}>
+          <Text
+            style={{ color: "#fff", fontWeight: "900", fontSize: 16 }}
+            numberOfLines={1}
+          >
             {coach.full_name}
           </Text>
-          <Text className="text-gray-400 text-xs">{coach.ville}</Text>
-        </View>
-        <View className="items-end">
-          <View className="flex-row items-center">
-            <Text className="text-yellow-400 text-xs mr-0.5">★</Text>
-            <Text className="text-white text-sm font-bold">
-              {coach.note.toFixed(1)}
-            </Text>
-          </View>
-          <Text className="text-gray-500 text-xs">{coach.avis} avis</Text>
+          {coach.specialites[0] ? (
+            <View
+              style={{
+                alignSelf: "flex-start",
+                backgroundColor: "rgba(255,107,0,0.15)",
+                borderRadius: 6,
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                marginTop: 5,
+              }}
+            >
+              <Text style={{ color: "#FF6B00", fontSize: 11, fontWeight: "700" }}>
+                {coach.specialites[0]}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
-      {/* Spécialités */}
-      {coach.specialites.length > 0 && (
-        <View className="flex-row flex-wrap gap-1.5 mb-3">
-          {coach.specialites.slice(0, 3).map((s, i) => (
-            <View key={i} className="bg-primary/10 rounded-lg px-2 py-0.5">
-              <Text className="text-primary text-xs font-semibold">{s}</Text>
-            </View>
-          ))}
-          {coach.specialites.length > 3 && (
-            <View className="bg-[#2D2D2D] rounded-lg px-2 py-0.5">
-              <Text className="text-gray-400 text-xs">
-                +{coach.specialites.length - 3}
-              </Text>
-            </View>
-          )}
-        </View>
-      )}
+      {/* Row 2: Location + city */}
+      <View
+        style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 5 }}
+      >
+        <Ionicons name="location-outline" size={12} color="#6B7280" />
+        <Text style={{ color: "#9CA3AF", fontSize: 12 }}>{coach.ville}</Text>
+      </View>
 
-      {/* Tarifs */}
-      <View className="flex-row items-center justify-between">
-        <View className="flex-row gap-2 flex-wrap">
-          {coach.tarifs.seance != null && (
-            <View className="bg-[#2D2D2D] rounded-lg px-2 py-0.5">
-              <Text className="text-gray-300 text-xs">
-                Séance {coach.tarifs.seance}€
-              </Text>
-            </View>
-          )}
-          {coach.tarifs.pack != null && (
-            <View className="bg-[#2D2D2D] rounded-lg px-2 py-0.5">
-              <Text className="text-gray-300 text-xs">
-                Pack {coach.tarifs.pack}€
-              </Text>
-            </View>
-          )}
-          {coach.tarifs.abonnement != null && (
-            <View className="bg-[#2D2D2D] rounded-lg px-2 py-0.5">
-              <Text className="text-gray-300 text-xs">
-                Abo {coach.tarifs.abonnement}€
-              </Text>
-            </View>
-          )}
-        </View>
-        {minTarif != null && (
-          <Text className="text-primary font-black text-sm">
-            dès {minTarif}€
+      {/* Row 3: Stars + avis */}
+      <StarRow note={coach.note} avis={coach.avis} />
+
+      {/* Row 4: Price + Voir */}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <Text style={{ color: "#9CA3AF", fontSize: 13 }}>
+          {minTarif != null ? `À partir de ${minTarif}€` : "Tarifs sur demande"}
+        </Text>
+        <Pressable
+          onPress={() =>
+            router.push(`/(tabs)/prospect/checkout?coachId=${coach.id}`)
+          }
+          style={{
+            backgroundColor: "#FF6B00",
+            borderRadius: 10,
+            paddingHorizontal: 16,
+            paddingVertical: 9,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 5,
+          }}
+        >
+          <Ionicons name="flash" size={12} color="#fff" />
+          <Text
+            style={{
+              color: "#fff",
+              fontWeight: "900",
+              fontSize: 12,
+              textTransform: "uppercase",
+              letterSpacing: 0.5,
+            }}
+          >
+            S'inscrire
           </Text>
-        )}
+        </Pressable>
       </View>
-    </Pressable>
+    </View>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Section label style (used inside BottomSheet)
+// ---------------------------------------------------------------------------
+
+const sectionLabel = {
+  color: "#6B7280",
+  fontSize: 11,
+  fontWeight: "700" as const,
+  textTransform: "uppercase" as const,
+  letterSpacing: 0.8,
+  marginBottom: 10,
+};
 
 // ---------------------------------------------------------------------------
 // Main screen
@@ -154,6 +316,17 @@ export default function ProspectMarketplace() {
 
   const sheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ["70%", "95%"], []);
+
+  const hasActiveFilters = useMemo(
+    () =>
+      ville !== "" ||
+      specialite !== "" ||
+      typeOffre !== "tous" ||
+      noteMin > 0 ||
+      prixMax < 200 ||
+      coords !== null,
+    [ville, specialite, typeOffre, noteMin, prixMax, coords]
+  );
 
   const buildParams = useCallback((): CoachSearchParams => {
     const params: CoachSearchParams = {};
@@ -233,54 +406,90 @@ export default function ProspectMarketplace() {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-background">
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#090909" }}>
       {/* Header */}
-      <View className="px-6 pt-6 pb-3">
-        <Text className="text-white font-black italic uppercase tracking-tighter text-3xl mb-4">
-          TROUVER UN COACH
-        </Text>
-
-        <View className="flex-row gap-2">
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Nom, ville, spécialité…"
-            placeholderTextColor="#6B7280"
-            style={{
-              flex: 1,
-              backgroundColor: "#1E1E1E",
-              borderRadius: 12,
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-              color: "#fff",
-              fontSize: 14,
-              borderWidth: 1,
-              borderColor: "#2D2D2D",
-            }}
-          />
-          <Pressable
-            onPress={() => sheetRef.current?.expand()}
-            className="bg-card border border-border rounded-xl px-4 items-center justify-center"
-            hitSlop={8}
-          >
-            <Text className="text-primary font-bold text-xs">FILTRES</Text>
-          </Pressable>
+      <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16 }}>
+        {/* ATHLO wordmark */}
+        <View style={{ flexDirection: "row", alignItems: "baseline", marginBottom: 6 }}>
+          <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 28, fontStyle: "italic", textTransform: "uppercase", letterSpacing: -1.5 }}>
+            ATHL
+          </Text>
+          <Text style={{ color: "#FF6B00", fontWeight: "900", fontSize: 28, fontStyle: "italic", textTransform: "uppercase", letterSpacing: -1.5 }}>
+            O
+          </Text>
         </View>
+        <Text
+          style={{
+            color: "#6B7280",
+            fontWeight: "700",
+            textTransform: "uppercase",
+            letterSpacing: 2,
+            fontSize: 10,
+            marginBottom: 20,
+          }}
+        >
+          TROUVE TON COACH
+        </Text>
+        <SearchBar
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          onPressFilters={() => sheetRef.current?.expand()}
+          hasActiveFilters={hasActiveFilters}
+        />
       </View>
 
+      {/* Content */}
       {error ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <Text className="text-white font-semibold mb-2">Impossible de charger</Text>
-          <Text className="text-gray-500 text-sm text-center mb-4">{error}</Text>
+        <View
+          style={{
+            flex: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 24,
+          }}
+        >
+          <Ionicons
+            name="cloud-offline-outline"
+            size={48}
+            color="#2D2D2D"
+            style={{ marginBottom: 16 }}
+          />
+          <Text style={{ color: "#fff", fontWeight: "600", marginBottom: 8 }}>
+            Impossible de charger
+          </Text>
+          <Text
+            style={{
+              color: "#6B7280",
+              fontSize: 13,
+              textAlign: "center",
+              marginBottom: 20,
+            }}
+          >
+            {error}
+          </Text>
           <Pressable
             onPress={() => search({})}
-            className="bg-primary rounded-xl px-6 py-2"
+            style={{
+              backgroundColor: "#FF6B00",
+              borderRadius: 12,
+              paddingHorizontal: 24,
+              paddingVertical: 10,
+            }}
           >
-            <Text className="text-white font-black text-xs uppercase">Réessayer</Text>
+            <Text
+              style={{
+                color: "#fff",
+                fontWeight: "900",
+                fontSize: 12,
+                textTransform: "uppercase",
+              }}
+            >
+              Réessayer
+            </Text>
           </Pressable>
         </View>
       ) : isLoading ? (
-        <View className="flex-1 items-center justify-center">
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <ActivityIndicator color="#FF6B00" size="large" />
         </View>
       ) : (
@@ -291,13 +500,34 @@ export default function ProspectMarketplace() {
           contentContainerStyle={{
             paddingHorizontal: 24,
             paddingTop: 4,
-            paddingBottom: 40,
+            paddingBottom: 60,
           }}
           ListEmptyComponent={
-            <View className="items-center py-16">
-              <Text className="text-5xl mb-4">🔍</Text>
-              <Text className="text-white font-semibold mb-1">Aucun coach trouvé</Text>
-              <Text className="text-gray-500 text-sm text-center">
+            <View style={{ alignItems: "center", paddingTop: 80 }}>
+              <Ionicons
+                name="search-outline"
+                size={52}
+                color="#2D2D2D"
+                style={{ marginBottom: 16 }}
+              />
+              <Text
+                style={{
+                  color: "#fff",
+                  fontWeight: "600",
+                  fontSize: 16,
+                  marginBottom: 6,
+                }}
+              >
+                Aucun coach trouvé
+              </Text>
+              <Text
+                style={{
+                  color: "#6B7280",
+                  fontSize: 13,
+                  textAlign: "center",
+                  marginBottom: 20,
+                }}
+              >
                 Essayez de modifier vos filtres
               </Text>
               <Pressable
@@ -305,9 +535,16 @@ export default function ProspectMarketplace() {
                   handleResetFilters();
                   search({});
                 }}
-                className="mt-4 bg-card border border-border rounded-xl px-4 py-2"
+                style={{
+                  backgroundColor: "#1E1E1E",
+                  borderWidth: 1,
+                  borderColor: "#2D2D2D",
+                  borderRadius: 12,
+                  paddingHorizontal: 18,
+                  paddingVertical: 10,
+                }}
               >
-                <Text className="text-gray-400 text-sm">
+                <Text style={{ color: "#9CA3AF", fontSize: 13 }}>
                   Réinitialiser les filtres
                 </Text>
               </Pressable>
@@ -324,79 +561,116 @@ export default function ProspectMarketplace() {
         enablePanDownToClose
         backdropComponent={renderBackdrop}
         backgroundStyle={{ backgroundColor: "#1E1E1E" }}
-        handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
+        handleIndicatorStyle={{
+          backgroundColor: "#2D2D2D",
+          width: 40,
+          height: 4,
+          borderRadius: 9999,
+        }}
         keyboardBehavior="interactive"
         keyboardBlurBehavior="restore"
       >
         <BottomSheetScrollView
-          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 48 }}
         >
-          <View className="flex-row items-center justify-between mb-6">
-            <Text className="text-white font-black italic uppercase tracking-tighter text-xl">
+          {/* Sheet header */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 24,
+            }}
+          >
+            <Text
+              style={{
+                color: "#fff",
+                fontWeight: "900",
+                fontStyle: "italic",
+                textTransform: "uppercase",
+                letterSpacing: -0.5,
+                fontSize: 20,
+              }}
+            >
               FILTRES
             </Text>
-            <Pressable onPress={handleResetFilters}>
-              <Text className="text-gray-400 text-sm">Réinitialiser</Text>
+            <Pressable onPress={handleResetFilters} hitSlop={10}>
+              <Text style={{ color: "#6B7280", fontSize: 13 }}>Réinitialiser</Text>
             </Pressable>
           </View>
 
           {/* Ville */}
-          <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-1.5">Ville</Text>
+          <View style={{ marginBottom: 20 }}>
+            <Text style={sectionLabel}>Ville</Text>
             <TextInput
               value={ville}
               onChangeText={setVille}
               placeholder="ex: Paris, Lyon…"
-              placeholderTextColor="#6B7280"
+              placeholderTextColor="#4B5563"
               style={inputStyle}
             />
           </View>
 
           {/* Spécialité */}
-          <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-1.5">Spécialité</Text>
+          <View style={{ marginBottom: 20 }}>
+            <Text style={sectionLabel}>Spécialité</Text>
             <TextInput
               value={specialite}
               onChangeText={setSpecialite}
               placeholder="ex: Musculation, Yoga…"
-              placeholderTextColor="#6B7280"
+              placeholderTextColor="#4B5563"
               style={inputStyle}
             />
           </View>
 
-          {/* Type d'offre */}
-          <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-2">Type d'offre</Text>
-            <View className="flex-row flex-wrap gap-2">
+          {/* Type d'offre — horizontal pills */}
+          <View style={{ marginBottom: 20 }}>
+            <Text style={sectionLabel}>Type d'offre</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8 }}
+            >
               {OFFER_OPTIONS.map((o) => {
                 const active = typeOffre === o.value;
                 return (
                   <Pressable
                     key={o.value}
                     onPress={() => setTypeOffre(o.value)}
-                    className="px-3 py-2 rounded-xl border"
                     style={{
-                      borderColor: active ? "#FF6B00" : "#3D3D3D",
-                      backgroundColor: active ? "#FF6B0020" : "#2D2D2D",
+                      paddingHorizontal: 18,
+                      paddingVertical: 9,
+                      borderRadius: 999,
+                      backgroundColor: active ? "#FF6B00" : "#2D2D2D",
                     }}
                   >
                     <Text
-                      className="text-xs font-bold"
-                      style={{ color: active ? "#FF6B00" : "#9CA3AF" }}
+                      style={{
+                        color: active ? "#fff" : "#9CA3AF",
+                        fontSize: 13,
+                        fontWeight: "700",
+                      }}
                     >
                       {o.label}
                     </Text>
                   </Pressable>
                 );
               })}
-            </View>
+            </ScrollView>
           </View>
 
           {/* Note minimale */}
-          <View className="mb-4">
-            <View className="flex-row justify-between mb-1">
-              <Text className="text-gray-400 text-xs">Note minimale</Text>
-              <Text className="text-white text-xs font-bold">
+          <View style={{ marginBottom: 20 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 8,
+              }}
+            >
+              <Text style={sectionLabel}>Note minimale</Text>
+              <Text style={{ color: "#FF6B00", fontSize: 13, fontWeight: "900" }}>
                 {noteMin === 0 ? "Toutes" : `★ ${noteMin.toFixed(1)}+`}
               </Text>
             </View>
@@ -407,16 +681,23 @@ export default function ProspectMarketplace() {
               value={noteMin}
               onValueChange={setNoteMin}
               minimumTrackTintColor="#FF6B00"
-              maximumTrackTintColor="#3D3D3D"
+              maximumTrackTintColor="#2D2D2D"
               thumbTintColor="#FF6B00"
             />
           </View>
 
           {/* Prix max */}
-          <View className="mb-4">
-            <View className="flex-row justify-between mb-1">
-              <Text className="text-gray-400 text-xs">Prix max / séance</Text>
-              <Text className="text-white text-xs font-bold">
+          <View style={{ marginBottom: 20 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 8,
+              }}
+            >
+              <Text style={sectionLabel}>Prix max / séance</Text>
+              <Text style={{ color: "#FF6B00", fontSize: 13, fontWeight: "900" }}>
                 {prixMax >= 200 ? "Illimité" : `${prixMax}€`}
               </Text>
             </View>
@@ -427,30 +708,43 @@ export default function ProspectMarketplace() {
               value={prixMax}
               onValueChange={setPrixMax}
               minimumTrackTintColor="#FF6B00"
-              maximumTrackTintColor="#3D3D3D"
+              maximumTrackTintColor="#2D2D2D"
               thumbTintColor="#FF6B00"
             />
           </View>
 
           {/* Géolocalisation */}
-          <View className="mb-6">
-            <Text className="text-gray-400 text-xs mb-2">Proximité</Text>
+          <View style={{ marginBottom: 28 }}>
+            <Text style={sectionLabel}>Proximité</Text>
             <Pressable
               onPress={handleGeolocate}
-              className="flex-row items-center justify-center rounded-xl py-3 border gap-2"
               style={{
-                borderColor: coords ? "#FF6B00" : "#3D3D3D",
-                backgroundColor: coords ? "#FF6B0015" : "#2D2D2D",
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 12,
+                paddingVertical: 13,
+                borderWidth: 1,
+                borderColor: coords ? "#FF6B00" : "#2D2D2D",
+                backgroundColor: coords ? "rgba(255,107,0,0.08)" : "#1A1A1A",
+                gap: 8,
               }}
             >
               {geoLoading ? (
                 <ActivityIndicator size="small" color="#FF6B00" />
               ) : (
                 <>
-                  <Text style={{ fontSize: 14 }}>📍</Text>
+                  <Ionicons
+                    name={coords ? "location" : "location-outline"}
+                    size={15}
+                    color={coords ? "#FF6B00" : "#9CA3AF"}
+                  />
                   <Text
-                    className="text-xs font-bold"
-                    style={{ color: coords ? "#FF6B00" : "#9CA3AF" }}
+                    style={{
+                      color: coords ? "#FF6B00" : "#9CA3AF",
+                      fontSize: 13,
+                      fontWeight: "700",
+                    }}
                   >
                     {coords ? "Position activée" : "Utiliser ma position"}
                   </Text>
@@ -459,10 +753,19 @@ export default function ProspectMarketplace() {
             </Pressable>
 
             {coords ? (
-              <View className="mt-3">
-                <View className="flex-row justify-between mb-1">
-                  <Text className="text-gray-400 text-xs">Rayon de recherche</Text>
-                  <Text className="text-white text-xs font-bold">{distanceMax} km</Text>
+              <View style={{ marginTop: 16 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 8,
+                  }}
+                >
+                  <Text style={sectionLabel}>Rayon de recherche</Text>
+                  <Text style={{ color: "#FF6B00", fontSize: 13, fontWeight: "900" }}>
+                    {distanceMax} km
+                  </Text>
                 </View>
                 <Slider
                   minimumValue={5}
@@ -471,18 +774,36 @@ export default function ProspectMarketplace() {
                   value={distanceMax}
                   onValueChange={setDistanceMax}
                   minimumTrackTintColor="#FF6B00"
-                  maximumTrackTintColor="#3D3D3D"
+                  maximumTrackTintColor="#2D2D2D"
                   thumbTintColor="#FF6B00"
                 />
               </View>
             ) : null}
           </View>
 
+          {/* Apply button */}
           <Pressable
             onPress={handleApplyFilters}
-            className="bg-primary rounded-xl py-4 items-center"
+            style={{
+              backgroundColor: "#FF6B00",
+              borderRadius: 14,
+              paddingVertical: 16,
+              alignItems: "center",
+              flexDirection: "row",
+              justifyContent: "center",
+              gap: 8,
+            }}
           >
-            <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
+            <Ionicons name="checkmark-circle-outline" size={18} color="#fff" />
+            <Text
+              style={{
+                color: "#fff",
+                fontWeight: "900",
+                fontSize: 14,
+                textTransform: "uppercase",
+                letterSpacing: 0.5,
+              }}
+            >
               APPLIQUER LES FILTRES
             </Text>
           </Pressable>
@@ -493,12 +814,12 @@ export default function ProspectMarketplace() {
 }
 
 const inputStyle = {
-  backgroundColor: "#2D2D2D",
+  backgroundColor: "#1A1A1A",
   borderRadius: 12,
-  paddingHorizontal: 12,
+  paddingHorizontal: 14,
   paddingVertical: 12,
   color: "#fff",
   fontSize: 14,
   borderWidth: 1,
-  borderColor: "#3D3D3D",
+  borderColor: "#2D2D2D",
 } as const;

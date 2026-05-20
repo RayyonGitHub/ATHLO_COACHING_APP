@@ -7,38 +7,78 @@ import {
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useAuth } from "@/context/AuthContext";
-import { Button } from "@/components/ui/Button";
-import { Input, PasswordInput } from "@/components/ui/Input";
-import { colors, radius, spacing } from "@/components/ui/design-tokens";
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
 
 type Role = "coach" | "prospect";
 
-interface RegisterResponse {
-  message: string;
-  user: { id: number; email: string; name: string; role: string };
+const SPECIALITES_TAGS = [
+  "Musculation", "HIIT", "Crossfit", "Course à pied", "Yoga",
+  "Pilates", "Natation", "Boxe", "Nutrition", "Cyclisme", "Stretching", "Cardio",
+];
+
+// ---------------------------------------------------------------------------
+// Shared styles
+// ---------------------------------------------------------------------------
+
+const fieldStyle = {
+  backgroundColor: "#1A1A1A",
+  borderWidth: 1,
+  borderColor: "#2D2D2D",
+  borderRadius: 12,
+  paddingHorizontal: 14,
+  paddingVertical: 13,
+  color: "#fff",
+  fontSize: 14,
+} as const;
+
+function FieldLabel({ label, required }: { label: string; required?: boolean }) {
+  return (
+    <Text style={{ color: "#6B7280", fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 8 }}>
+      {label}{required && <Text style={{ color: "#FF6B00" }}> *</Text>}
+    </Text>
+  );
 }
 
-const ROLE_ICONS: Record<Role, React.ComponentProps<typeof Ionicons>["name"]> = {
-  coach: "barbell-outline",
-  prospect: "search-outline",
-};
+// ---------------------------------------------------------------------------
+// Main screen
+// ---------------------------------------------------------------------------
 
 export default function RegisterScreen() {
   const { login } = useAuth();
 
+  // Step 1
+  const [step, setStep] = useState(1);
   const [role, setRole] = useState<Role>("prospect");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Step 2 — coach profile
+  const [specialite, setSpecialite] = useState("");
+  const [ville, setVille] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [prixSeance, setPrixSeance] = useState("");
+  const [prixPack, setPrixPack] = useState("");
+  const [prixAbonnement, setPrixAbonnement] = useState("");
+
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleRegister() {
+  // ---------------------------------------------------------------------------
+  // Step 1 validation → next
+  // ---------------------------------------------------------------------------
+
+  function handleStep1() {
     if (!fullName.trim() || !email.trim() || !password.trim()) {
       setError("Veuillez remplir tous les champs.");
       return;
@@ -47,11 +87,28 @@ export default function RegisterScreen() {
       setError("Le mot de passe doit contenir au moins 8 caractères.");
       return;
     }
+    setError(null);
+    if (role === "coach") {
+      setStep(2);
+    } else {
+      handleRegister();
+    }
+  }
 
+  // ---------------------------------------------------------------------------
+  // Final submit
+  // ---------------------------------------------------------------------------
+
+  async function handleRegister() {
     setError(null);
     setIsLoading(true);
 
     const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
+
+    const offres_tarifs: Record<string, number> = {};
+    if (prixSeance) offres_tarifs.seance = parseFloat(prixSeance);
+    if (prixPack) offres_tarifs.pack = parseFloat(prixPack);
+    if (prixAbonnement) offres_tarifs.abonnement = parseFloat(prixAbonnement);
 
     try {
       const res = await fetch(`${BASE_URL}/api/auth/register/`, {
@@ -62,6 +119,12 @@ export default function RegisterScreen() {
           password,
           fullName: fullName.trim(),
           role,
+          ...(role === "coach" && {
+            specialite: specialite.trim(),
+            ville: ville.trim(),
+            specialites_tags: selectedTags,
+            offres_tarifs,
+          }),
         }),
       });
 
@@ -78,269 +141,280 @@ export default function RegisterScreen() {
     }
   }
 
-  const roleConfig: { value: Role; label: string; desc: string }[] = [
-    { value: "coach",    label: "COACH",   desc: "Je suis entraîneur" },
-    { value: "prospect", label: "ATHLÈTE", desc: "Je cherche un coach" },
-  ];
+  // ---------------------------------------------------------------------------
+  // Mount animation
+  // ---------------------------------------------------------------------------
 
-  // ─── Mount animation ────────────────────────────────────────────────────────
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(anim, { toValue: 1, duration: 700, useNativeDriver: true }).start();
   }, [anim]);
-
   const logoOpacity = anim;
   const logoTranslate = anim.interpolate({ inputRange: [0, 1], outputRange: [-20, 0] });
   const cardOpacity = anim.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, 0, 1] });
   const cardTranslate = anim.interpolate({ inputRange: [0, 1], outputRange: [32, 0] });
 
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={{ flex: 1, backgroundColor: colors.bgDeep }}
+      style={{ flex: 1, backgroundColor: "#090909" }}
     >
       <ScrollView
         contentContainerStyle={{ flexGrow: 1 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View
-          style={{
-            flex: 1,
-            justifyContent: "center",
-            paddingHorizontal: spacing.xl,
-            paddingVertical: spacing.xxxl,
-          }}
-        >
-          {/* ─── Logo block ──────────────────────────────────────────────── */}
-          <Animated.View
-            style={{
-              alignItems: "center",
-              marginBottom: spacing.xxl,
-              opacity: logoOpacity,
-              transform: [{ translateY: logoTranslate }],
-            }}
-          >
+        <View style={{ flex: 1, justifyContent: "center", paddingHorizontal: 24, paddingVertical: 48 }}>
+
+          {/* Logo */}
+          <Animated.View style={{ alignItems: "center", marginBottom: 36, opacity: logoOpacity, transform: [{ translateY: logoTranslate }] }}>
             <View style={{ flexDirection: "row", alignItems: "baseline" }}>
-              <Text
-                style={{
-                  color: colors.textPrimary,
-                  fontWeight: "900",
-                  fontSize: 52,
-                  fontStyle: "italic",
-                  textTransform: "uppercase",
-                  letterSpacing: -2,
-                }}
-              >
-                ATHL
-              </Text>
-              <Text
-                style={{
-                  color: colors.accent,
-                  fontWeight: "900",
-                  fontSize: 52,
-                  fontStyle: "italic",
-                  textTransform: "uppercase",
-                  letterSpacing: -2,
-                }}
-              >
-                O
-              </Text>
+              <Text style={{ color: "#fff", fontWeight: "900", fontSize: 52, fontStyle: "italic", textTransform: "uppercase", letterSpacing: -2 }}>ATHL</Text>
+              <Text style={{ color: "#FF6B00", fontWeight: "900", fontSize: 52, fontStyle: "italic", textTransform: "uppercase", letterSpacing: -2 }}>O</Text>
             </View>
-            <Text
-              style={{
-                color: colors.textMuted,
-                fontSize: 11,
-                textTransform: "uppercase",
-                letterSpacing: 4,
-                marginTop: spacing.xs,
-              }}
-            >
+            <Text style={{ color: "#6B7280", fontSize: 11, textTransform: "uppercase", letterSpacing: 4, marginTop: 4 }}>
               FORGE TON FUTUR
             </Text>
-            <View
-              style={{
-                width: "100%",
-                height: 1,
-                backgroundColor: colors.border,
-                marginTop: spacing.xl,
-              }}
-            />
+            <View style={{ width: "100%", height: 1, backgroundColor: "#1E1E1E", marginTop: 24 }} />
           </Animated.View>
 
-          {/* ─── Form card ───────────────────────────────────────────────── */}
+          {/* Card */}
           <Animated.View
             style={{
-              backgroundColor: colors.card,
+              backgroundColor: "#111111",
               borderRadius: 24,
-              padding: spacing.xxl,
+              padding: 24,
               borderWidth: 1,
-              borderColor: colors.border,
+              borderColor: "#1E1E1E",
               opacity: cardOpacity,
               transform: [{ translateY: cardTranslate }],
             }}
           >
-            {/* Role selector */}
-            <View style={{ marginBottom: spacing.xl }}>
-              <Text
-                style={{
-                  color: colors.textSecondary,
-                  fontSize: 11,
-                  fontWeight: "700",
-                  textTransform: "uppercase",
-                  letterSpacing: 0.8,
-                  marginBottom: spacing.sm,
-                }}
-              >
-                Je suis un(e)
-              </Text>
-              <View style={{ flexDirection: "row", gap: spacing.sm }}>
-                {roleConfig.map((r) => {
-                  const active = role === r.value;
-                  return (
-                    <Pressable
-                      key={r.value}
-                      onPress={() => setRole(r.value)}
-                      style={{
-                        flex: 1,
-                        alignItems: "center",
-                        borderRadius: radius.lg,
-                        padding: spacing.lg,
-                        borderWidth: 1.5,
-                        borderColor: active ? colors.accent : colors.border,
-                        backgroundColor: active ? colors.accent : colors.card,
-                        gap: spacing.xs,
-                      }}
-                    >
-                      <Ionicons
-                        name={ROLE_ICONS[r.value]}
-                        size={22}
-                        color={active ? colors.textPrimary : colors.textSecondary}
-                      />
-                      <Text
-                        style={{
-                          color: active ? colors.textPrimary : colors.textSecondary,
-                          fontWeight: "900",
-                          fontSize: 12,
-                          textTransform: "uppercase",
-                          letterSpacing: 0.5,
-                          fontStyle: "italic",
-                        }}
-                      >
-                        {r.label}
-                      </Text>
-                      <Text
-                        style={{
-                          color: active ? "rgba(255,255,255,0.65)" : colors.textMuted,
-                          fontSize: 11,
-                          textAlign: "center",
-                        }}
-                      >
-                        {r.desc}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+            {/* Step bar */}
+            {role === "coach" && (
+              <View style={{ flexDirection: "row", gap: 6, marginBottom: 24 }}>
+                {[1, 2].map((s) => (
+                  <View key={s} style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: s <= step ? "#FF6B00" : "#1E1E1E" }} />
+                ))}
               </View>
-            </View>
+            )}
 
-            {/* Error banner */}
+            {/* Error */}
             {error ? (
-              <View
-                style={{
-                  backgroundColor: "rgba(239,68,68,0.10)",
-                  borderWidth: 1,
-                  borderColor: "rgba(239,68,68,0.35)",
-                  borderRadius: 12,
-                  paddingHorizontal: spacing.md,
-                  paddingVertical: spacing.sm + 2,
-                  marginBottom: spacing.lg,
-                  flexDirection: "row",
-                  alignItems: "flex-start",
-                  gap: spacing.sm,
-                }}
-              >
+              <View style={{ backgroundColor: "rgba(239,68,68,0.10)", borderWidth: 1, borderColor: "rgba(239,68,68,0.35)", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 16, flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
                 <Ionicons name="alert-circle-outline" size={16} color="#FCA5A5" />
-                <Text style={{ color: "#FCA5A5", fontSize: 13, flex: 1, lineHeight: 18 }}>
-                  {error}
-                </Text>
+                <Text style={{ color: "#FCA5A5", fontSize: 13, flex: 1, lineHeight: 18 }}>{error}</Text>
               </View>
             ) : null}
 
-            {/* Full name */}
-            <Input
-              label="Nom complet"
-              value={fullName}
-              onChangeText={setFullName}
-              placeholder="Jean Dupont"
-              autoCapitalize="words"
-              returnKeyType="next"
-              containerStyle={{ marginBottom: spacing.lg }}
-            />
+            {/* ============================================================ */}
+            {/* STEP 1 — Account                                             */}
+            {/* ============================================================ */}
+            {step === 1 && (
+              <>
+                <Text style={{ color: "#fff", fontWeight: "900", fontStyle: "italic", textTransform: "uppercase", fontSize: 20, letterSpacing: -0.5, marginBottom: 4 }}>
+                  CRÉER UN COMPTE
+                </Text>
+                <Text style={{ color: "#6B7280", fontSize: 13, marginBottom: 24 }}>
+                  {role === "coach" ? "Étape 1 sur 2 — Informations de connexion" : "Rejoignez ATHLO en quelques secondes"}
+                </Text>
 
-            {/* Email */}
-            <Input
-              label="Adresse email"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="votre@email.com"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              returnKeyType="next"
-              containerStyle={{ marginBottom: spacing.lg }}
-            />
+                {/* Role selector */}
+                <View style={{ marginBottom: 20 }}>
+                  <FieldLabel label="Je suis un(e)" />
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    {([
+                      { value: "coach", label: "COACH", desc: "Je suis entraîneur", icon: "barbell-outline" },
+                      { value: "prospect", label: "PROSPECT", desc: "Je cherche un coach", icon: "search-outline" },
+                    ] as const).map((r) => {
+                      const active = role === r.value;
+                      return (
+                        <Pressable
+                          key={r.value}
+                          onPress={() => setRole(r.value)}
+                          style={{
+                            flex: 1,
+                            alignItems: "center",
+                            borderRadius: 14,
+                            padding: 14,
+                            borderWidth: 1.5,
+                            borderColor: active ? "#FF6B00" : "#2D2D2D",
+                            backgroundColor: active ? "rgba(255,107,0,0.1)" : "#1A1A1A",
+                            gap: 6,
+                          }}
+                        >
+                          <Ionicons name={r.icon} size={22} color={active ? "#FF6B00" : "#6B7280"} />
+                          <Text style={{ color: active ? "#fff" : "#6B7280", fontWeight: "900", fontSize: 12, textTransform: "uppercase", letterSpacing: 0.5, fontStyle: "italic" }}>
+                            {r.label}
+                          </Text>
+                          <Text style={{ color: active ? "rgba(255,255,255,0.6)" : "#4B5563", fontSize: 11, textAlign: "center" }}>
+                            {r.desc}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
 
-            {/* Password */}
-            <PasswordInput
-              label="Mot de passe"
-              value={password}
-              onChangeText={setPassword}
-              placeholder="••••••••"
-              returnKeyType="done"
-              onSubmitEditing={handleRegister}
-              containerStyle={{ marginBottom: spacing.xs }}
-            />
+                {/* Name */}
+                <View style={{ marginBottom: 14 }}>
+                  <FieldLabel label="Nom complet" required />
+                  <TextInput value={fullName} onChangeText={setFullName} placeholder="Jean Dupont" placeholderTextColor="#4B5563" style={fieldStyle} autoCapitalize="words" />
+                </View>
 
-            <Text
-              style={{
-                color: colors.textMuted,
-                fontSize: 11,
-                marginBottom: spacing.xl,
-              }}
-            >
-              Minimum 8 caractères
-            </Text>
+                {/* Email */}
+                <View style={{ marginBottom: 14 }}>
+                  <FieldLabel label="Adresse email" required />
+                  <TextInput value={email} onChangeText={setEmail} placeholder="votre@email.com" placeholderTextColor="#4B5563" style={fieldStyle} keyboardType="email-address" autoCapitalize="none" />
+                </View>
 
-            {/* Submit */}
-            <Button
-              label="CRÉER MON COMPTE"
-              onPress={handleRegister}
-              variant="primary"
-              size="lg"
-              loading={isLoading}
-              fullWidth
-            />
+                {/* Password */}
+                <View style={{ marginBottom: 24 }}>
+                  <FieldLabel label="Mot de passe" required />
+                  <View>
+                    <TextInput value={password} onChangeText={setPassword} placeholder="Minimum 8 caractères" placeholderTextColor="#4B5563" style={fieldStyle} secureTextEntry={!showPassword} autoCapitalize="none" />
+                    <Pressable onPress={() => setShowPassword(v => !v)} style={{ position: "absolute", right: 14, top: 0, bottom: 0, justifyContent: "center" }} hitSlop={8}>
+                      <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={18} color="#6B7280" />
+                    </Pressable>
+                  </View>
+                </View>
 
-            {/* Login link */}
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "center",
-                alignItems: "center",
-                marginTop: spacing.xl,
-                gap: spacing.xs,
-              }}
-            >
-              <Text style={{ color: colors.textSecondary, fontSize: 14 }}>Déjà un compte ?</Text>
-              <Link href="/(auth)/login" asChild>
-                <Pressable hitSlop={8}>
-                  <Text style={{ color: colors.accent, fontWeight: "700", fontSize: 14 }}>
-                    Se connecter
+                <Pressable
+                  onPress={handleStep1}
+                  disabled={isLoading}
+                  style={{ backgroundColor: "#FF6B00", borderRadius: 14, paddingVertical: 16, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8, opacity: isLoading ? 0.7 : 1 }}
+                >
+                  <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14, textTransform: "uppercase", letterSpacing: 0.5 }}>
+                    {role === "coach" ? "Suivant" : "Créer mon compte"}
                   </Text>
+                  <Ionicons name={role === "coach" ? "arrow-forward" : "checkmark"} size={16} color="#fff" />
                 </Pressable>
-              </Link>
-            </View>
+
+                <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 20, gap: 6 }}>
+                  <Text style={{ color: "#6B7280", fontSize: 14 }}>Déjà un compte ?</Text>
+                  <Link href="/(auth)/login" asChild>
+                    <Pressable hitSlop={8}>
+                      <Text style={{ color: "#FF6B00", fontWeight: "700", fontSize: 14 }}>Se connecter</Text>
+                    </Pressable>
+                  </Link>
+                </View>
+              </>
+            )}
+
+            {/* ============================================================ */}
+            {/* STEP 2 — Coach profile                                       */}
+            {/* ============================================================ */}
+            {step === 2 && (
+              <>
+                <Pressable onPress={() => { setStep(1); setError(null); }} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 20 }} hitSlop={8}>
+                  <Ionicons name="chevron-back" size={18} color="#6B7280" />
+                  <Text style={{ color: "#6B7280", fontSize: 13 }}>Retour</Text>
+                </Pressable>
+
+                <Text style={{ color: "#fff", fontWeight: "900", fontStyle: "italic", textTransform: "uppercase", fontSize: 20, letterSpacing: -0.5, marginBottom: 4 }}>
+                  MON PROFIL COACH
+                </Text>
+                <Text style={{ color: "#6B7280", fontSize: 13, marginBottom: 24 }}>
+                  Étape 2 sur 2 — Ces informations seront visibles par les prospects
+                </Text>
+
+                {/* Spécialité principale */}
+                <View style={{ marginBottom: 14 }}>
+                  <FieldLabel label="Spécialité principale" />
+                  <TextInput value={specialite} onChangeText={setSpecialite} placeholder="Ex : Musculation, Crossfit, Yoga…" placeholderTextColor="#4B5563" style={fieldStyle} />
+                </View>
+
+                {/* Ville */}
+                <View style={{ marginBottom: 20 }}>
+                  <FieldLabel label="Ville" />
+                  <TextInput value={ville} onChangeText={setVille} placeholder="Ex : Paris, Lyon, Marseille…" placeholderTextColor="#4B5563" style={fieldStyle} autoCapitalize="words" />
+                </View>
+
+                {/* Tags spécialités */}
+                <View style={{ marginBottom: 24 }}>
+                  <FieldLabel label="Disciplines (sélectionnez vos spécialités)" />
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    {SPECIALITES_TAGS.map((tag) => {
+                      const active = selectedTags.includes(tag);
+                      return (
+                        <Pressable
+                          key={tag}
+                          onPress={() =>
+                            setSelectedTags((prev) =>
+                              active ? prev.filter((t) => t !== tag) : [...prev, tag]
+                            )
+                          }
+                          style={{
+                            borderRadius: 999,
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                            backgroundColor: active ? "#FF6B00" : "#1A1A1A",
+                            borderWidth: 1,
+                            borderColor: active ? "#FF6B00" : "#2D2D2D",
+                          }}
+                        >
+                          <Text style={{ color: active ? "#fff" : "#6B7280", fontSize: 12, fontWeight: "600" }}>
+                            {tag}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* Tarifs */}
+                <Text style={{ color: "#6B7280", fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 14 }}>
+                  Mes tarifs (optionnel)
+                </Text>
+
+                <View style={{ gap: 12, marginBottom: 28 }}>
+                  {([
+                    { label: "Séance individuelle", placeholder: "Ex : 60", value: prixSeance, setter: setPrixSeance, icon: "barbell-outline" },
+                    { label: "Pack 10 séances", placeholder: "Ex : 500", value: prixPack, setter: setPrixPack, icon: "layers-outline" },
+                    { label: "Abonnement mensuel", placeholder: "Ex : 150", value: prixAbonnement, setter: setPrixAbonnement, icon: "calendar-outline" },
+                  ] as const).map((item) => (
+                    <View key={item.label} style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#1A1A1A", borderRadius: 12, borderWidth: 1, borderColor: "#2D2D2D", paddingHorizontal: 14, height: 52, gap: 12 }}>
+                      <Ionicons name={item.icon} size={18} color="#6B7280" />
+                      <Text style={{ color: "#9CA3AF", fontSize: 13, flex: 1 }}>{item.label}</Text>
+                      <TextInput
+                        value={item.value}
+                        onChangeText={item.setter}
+                        placeholder={item.placeholder}
+                        placeholderTextColor="#4B5563"
+                        keyboardType="numeric"
+                        style={{ color: "#fff", fontSize: 15, fontWeight: "700", textAlign: "right", minWidth: 60 }}
+                      />
+                      <Text style={{ color: "#FF6B00", fontWeight: "900", fontSize: 15 }}>€</Text>
+                    </View>
+                  ))}
+                </View>
+
+                <Pressable
+                  onPress={handleRegister}
+                  disabled={isLoading}
+                  style={{ backgroundColor: "#FF6B00", borderRadius: 14, paddingVertical: 16, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8, opacity: isLoading ? 0.7 : 1 }}
+                >
+                  {isLoading ? (
+                    <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14, textTransform: "uppercase", letterSpacing: 0.5 }}>Création…</Text>
+                  ) : (
+                    <>
+                      <Ionicons name="checkmark-circle" size={16} color="#fff" />
+                      <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14, textTransform: "uppercase", letterSpacing: 0.5 }}>
+                        Créer mon compte
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+
+                <Text style={{ color: "#4B5563", fontSize: 11, textAlign: "center", marginTop: 14, lineHeight: 17 }}>
+                  Vous pourrez modifier ces informations à tout moment depuis votre profil.
+                </Text>
+              </>
+            )}
           </Animated.View>
         </View>
       </ScrollView>

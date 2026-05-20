@@ -106,7 +106,7 @@ function SessionHeroCard({
   if (!seance) {
     return (
       <View className="bg-card border border-border rounded-2xl p-6 items-center mb-4">
-        <Text className="text-4xl mb-3">🏋️</Text>
+        <Ionicons name="barbell-outline" size={48} color="#FF6B00" style={{ marginBottom: 12 }} />
         <Text className="text-white font-semibold">Aucune séance planifiée</Text>
         <Text className="text-gray-500 text-xs mt-1 text-center">
           Votre prochain entraînement apparaîtra ici
@@ -162,12 +162,12 @@ function SessionHeroCard({
       {/* Date + horaires */}
       <View className="flex-row items-center gap-4 mb-4">
         <View className="flex-row items-center">
-          <Text className="text-gray-500 text-xs mr-1">📅</Text>
+          <Ionicons name="calendar-outline" size={12} color="#6B7280" style={{ marginRight: 4 }} />
           <Text className="text-gray-400 text-xs capitalize">{formatDate(seance.jour_prevu)}</Text>
         </View>
         {(seance.heure_debut || seance.heure_fin) && (
           <View className="flex-row items-center">
-            <Text className="text-gray-500 text-xs mr-1">🕐</Text>
+            <Ionicons name="time-outline" size={12} color="#6B7280" style={{ marginRight: 4 }} />
             <Text className="text-gray-400 text-xs">
               {seance.heure_debut ?? "?"} – {seance.heure_fin ?? "?"}
             </Text>
@@ -188,9 +188,12 @@ function SessionHeroCard({
             elevation: 8,
           }}
         >
-          <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-            ⚡ COMMENCER LA SÉANCE
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Ionicons name="flash" size={14} color="#fff" />
+            <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
+              COMMENCER LA SÉANCE
+            </Text>
+          </View>
         </Pressable>
       )}
 
@@ -278,9 +281,9 @@ function DailyGoalsWidget({ stats }: { stats: StatsSemaine }) {
 
 function HealthStatsWidget({ stats }: { stats: StatsSemaine }) {
   const items = [
-    { icon: "🏋️", label: "Séances", value: `${stats.seances_faites}/${stats.seances_total || "—"}`, color: "#FF6B00" },
-    { icon: "🔥", label: "Streak", value: `${stats.streak}j`, color: "#F59E0B" },
-    { icon: "📦", label: "Volume", value: `${stats.volume_total}kg`, color: "#6366F1" },
+    { iconName: "barbell-outline" as const, label: "Séances", value: `${stats.seances_faites}/${stats.seances_total || "—"}`, color: "#FF6B00" },
+    { iconName: "flame" as const, label: "Streak", value: `${stats.streak}j`, color: "#F59E0B" },
+    { iconName: "cube-outline" as const, label: "Volume", value: `${stats.volume_total}kg`, color: "#6366F1" },
   ];
 
   return (
@@ -305,7 +308,7 @@ function HealthStatsWidget({ stats }: { stats: StatsSemaine }) {
                 justifyContent: "center",
               }}
             >
-              <Text style={{ fontSize: 20 }}>{item.icon}</Text>
+              <Ionicons name={item.iconName} size={20} color={item.color} />
             </View>
             <Text className="text-white font-black text-xl mt-2">{item.value}</Text>
             <Text className="text-gray-500 text-xs mt-0.5">{item.label}</Text>
@@ -467,7 +470,7 @@ export default function AthleteDashboard() {
                   Renseignez vos informations pour personnaliser votre expérience
                 </Text>
               </View>
-              <Text className="text-primary text-lg ml-2">→</Text>
+              <Ionicons name="chevron-forward" size={18} color="#FF6B00" />
             </Pressable>
           )}
 

@@ -61,7 +61,7 @@ export default function ResetPasswordScreen() {
       const res = await fetch(`${BASE_URL}/api/auth/reset-password/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid, token, new_password: password }),
+        body: JSON.stringify({ uid, token, new_password: password, confirm_password: confirm }),
       });
       if (!res.ok) {
         const body = (await res.json()) as { message?: string; detail?: string };

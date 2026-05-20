@@ -59,6 +59,18 @@ export default function ProspectSettings() {
           showsVerticalScrollIndicator={false}
         >
           <View className="px-6 py-6">
+            {/* ATHLO wordmark */}
+            <View style={{ flexDirection: "row", alignItems: "baseline", marginBottom: 6 }}>
+              <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 28, fontStyle: "italic", textTransform: "uppercase", letterSpacing: -1.5 }}>
+                ATHL
+              </Text>
+              <Text style={{ color: "#FF6B00", fontWeight: "900", fontSize: 28, fontStyle: "italic", textTransform: "uppercase", letterSpacing: -1.5 }}>
+                O
+              </Text>
+            </View>
+            <Text style={{ color: "#6B7280", fontWeight: "700", textTransform: "uppercase", letterSpacing: 2, fontSize: 10, marginBottom: 20 }}>
+              MON ESPACE
+            </Text>
             {/* Header */}
             <Text className="text-white font-black italic uppercase tracking-tighter text-3xl mb-6">
               PARAMÈTRES

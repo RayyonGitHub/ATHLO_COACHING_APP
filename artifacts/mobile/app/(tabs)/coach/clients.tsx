@@ -90,6 +90,7 @@ function ClientCard({ client, index }: { client: Client; index: number }) {
   const accentColor = avatarColor(fullName);
   const offerKey = (client as Client & { offer_type?: string }).offer_type ?? "";
   const offerColor = OFFER_COLORS[offerKey] ?? "#6B7280";
+  const isPending = client.invitation_status === "pending";
 
   const slideAnim = useRef(new Animated.Value(24)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -205,21 +206,57 @@ function ClientCard({ client, index }: { client: Client; index: number }) {
           ) : null}
         </View>
 
-        {/* Arrow */}
-        <View
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 8,
-            backgroundColor: "#1E1E1E",
-            borderWidth: 1,
-            borderColor: "#2A2A2A",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Ionicons name="arrow-forward" size={12} color="#4B5563" />
-        </View>
+        {/* Right side: pending badge OR arrow */}
+        {isPending ? (
+          <View
+            style={{
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 4,
+            }}
+          >
+            <View
+              style={{
+                backgroundColor: "rgba(251,191,36,0.12)",
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: "rgba(251,191,36,0.3)",
+                paddingHorizontal: 8,
+                paddingVertical: 5,
+                alignItems: "center",
+                gap: 3,
+              }}
+            >
+              <Ionicons name="time-outline" size={13} color="#FBBF24" />
+              <Text
+                style={{
+                  color: "#FBBF24",
+                  fontSize: 9,
+                  fontWeight: "800",
+                  textTransform: "uppercase",
+                  letterSpacing: 0.3,
+                }}
+              >
+                En attente
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <View
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 8,
+              backgroundColor: "#1E1E1E",
+              borderWidth: 1,
+              borderColor: "#2A2A2A",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons name="arrow-forward" size={12} color="#4B5563" />
+          </View>
+        )}
       </Pressable>
     </Animated.View>
   );

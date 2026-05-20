@@ -37,6 +37,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  loginWithTokens: (token: string, refresh: string, user: AuthUser) => Promise<void>;
 }
 
 // --- Context ---
@@ -129,7 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         );
       }
       throw new Error(
-        "Impossible de joindre le serveur (localhost:8000). Est-il démarré ?"
+        `Impossible de joindre le serveur (${BASE_URL}). Est-il démarré ?`
       );
     } finally {
       clearTimeout(timeoutId);
@@ -181,6 +182,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user]);
 
+  const loginWithTokens = useCallback(async (
+    tokenStr: string,
+    refresh: string,
+    newUser: AuthUser,
+  ) => {
+    await setStoredTokens(tokenStr, refresh);
+    await AsyncStorage.setItem("authUser", JSON.stringify(newUser));
+    const fetchedProfile = await loadProfileForRole(newUser.role);
+    if (fetchedProfile) {
+      await AsyncStorage.setItem("authProfile", JSON.stringify(fetchedProfile));
+    }
+    setToken(tokenStr);
+    setUser(newUser);
+    setProfile(fetchedProfile);
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -192,6 +209,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         logout,
         refreshProfile,
+        loginWithTokens,
       }}
     >
       {children}

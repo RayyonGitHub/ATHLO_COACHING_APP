@@ -234,8 +234,8 @@ export default function CoachShop() {
   }, [newCatNom]);
 
   const handleSave = useCallback(async () => {
-    if (!nom.trim() || !prix.trim() || !stock.trim()) {
-      setFormError("Nom, prix et stock sont requis.");
+    if (!nom.trim() || !description.trim() || !prix.trim() || !stock.trim()) {
+      setFormError("Nom, description, prix et stock sont requis.");
       return;
     }
     const prixNum = parseFloat(prix);
@@ -491,7 +491,7 @@ export default function CoachShop() {
 
           {/* Description */}
           <View className="mb-4">
-            <Text className="text-gray-400 text-xs mb-1.5">Description</Text>
+            <Text className="text-gray-400 text-xs mb-1.5">Description *</Text>
             <TextInput
               value={description}
               onChangeText={setDescription}

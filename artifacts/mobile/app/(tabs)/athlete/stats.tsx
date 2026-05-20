@@ -39,12 +39,12 @@ const CAT_COLOR: Record<string, string> = {
   ALTERO: "#F59E0B",
   GYM: "#EC4899",
 };
-const CAT_ICON: Record<string, string> = {
-  FORCE: "💪",
-  CARDIO: "🏃",
-  SOUPLESSE: "🧘",
-  ALTERO: "🏋️",
-  GYM: "🤸",
+const CAT_ICON: Record<string, React.ComponentProps<typeof Ionicons>["name"]> = {
+  FORCE: "barbell-outline",
+  CARDIO: "walk-outline",
+  SOUPLESSE: "body-outline",
+  ALTERO: "barbell",
+  GYM: "fitness-outline",
 };
 const CARD_ACCENTS = [ACCENT, "#6366F1", "#22C55E", "#F59E0B", "#EC4899", "#06B6D4"];
 
@@ -165,10 +165,10 @@ function WeeklyStatsStrip({ week }: { week: StatsSemaine }) {
       : 0;
 
   const items = [
-    { icon: "🏋️", value: `${week.seances_faites}/${week.seances_total}`, label: "Séances" },
-    { icon: "📦", value: `${fmtVol(week.volume_total)} kg`, label: "Volume" },
-    { icon: "🔥", value: `${week.streak}j`, label: "Streak" },
-    { icon: "📈", value: week.seances_total > 0 ? `${rate}%` : "—", label: "Assiduité" },
+    { iconName: "barbell-outline" as const, iconColor: "#FF6B00", value: `${week.seances_faites}/${week.seances_total}`, label: "Séances" },
+    { iconName: "cube-outline" as const, iconColor: "#6366F1", value: `${fmtVol(week.volume_total)} kg`, label: "Volume" },
+    { iconName: "flame" as const, iconColor: "#F59E0B", value: `${week.streak}j`, label: "Streak" },
+    { iconName: "trending-up-outline" as const, iconColor: "#22C55E", value: week.seances_total > 0 ? `${rate}%` : "—", label: "Assiduité" },
   ];
 
   return (
@@ -186,7 +186,7 @@ function WeeklyStatsStrip({ week }: { week: StatsSemaine }) {
             alignItems: "center",
           }}
         >
-          <Text style={{ fontSize: 16, marginBottom: 4 }}>{it.icon}</Text>
+          <Ionicons name={it.iconName} size={16} color={it.iconColor} style={{ marginBottom: 4 }} />
           <Text
             style={{ color: "#FFF", fontWeight: "900", fontSize: 15, letterSpacing: -0.5 }}
             numberOfLines={1}
@@ -461,7 +461,7 @@ function MuscleDistChart({ data }: { data: { name: string; value: number }[] }) 
                 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-                  <Text style={{ fontSize: 13 }}>{CAT_ICON[d.name] ?? "🏅"}</Text>
+                  <Ionicons name={CAT_ICON[d.name] ?? "ribbon-outline"} size={13} color={CAT_COLOR[d.name] ?? "#6B7280"} />
                   <Text style={{ color: "#D1D5DB", fontSize: 12, fontWeight: "700" }}>
                     {d.name}
                   </Text>
@@ -497,7 +497,7 @@ function MuscleDistChart({ data }: { data: { name: string; value: number }[] }) 
 
 function PRRow({ pr, rank }: { pr: AthletePersonalRecord; rank: number }) {
   const color = CAT_COLOR[pr.categorie] ?? "#6B7280";
-  const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : null;
+  const medalColor = rank === 1 ? "#FFD700" : rank === 2 ? "#C0C0C0" : "#CD7F32";
   return (
     <View
       style={{
@@ -510,8 +510,8 @@ function PRRow({ pr, rank }: { pr: AthletePersonalRecord; rank: number }) {
       }}
     >
       <View style={{ width: 24, alignItems: "center" }}>
-        {medal ? (
-          <Text style={{ fontSize: 14 }}>{medal}</Text>
+        {rank <= 3 ? (
+          <Ionicons name="trophy" size={16} color={medalColor} />
         ) : (
           <Text style={{ color: "#2E2E2E", fontSize: 11, fontWeight: "800" }}>
             {String(rank).padStart(2, "0")}
@@ -529,7 +529,7 @@ function PRRow({ pr, rank }: { pr: AthletePersonalRecord; rank: number }) {
           justifyContent: "center",
         }}
       >
-        <Text style={{ fontSize: 15 }}>{CAT_ICON[pr.categorie] ?? "🏅"}</Text>
+        <Ionicons name={CAT_ICON[pr.categorie] ?? "ribbon-outline"} size={15} color={CAT_COLOR[pr.categorie] ?? "#6B7280"} />
       </View>
 
       <View style={{ flex: 1 }}>
@@ -760,7 +760,7 @@ function ProgressTab({
                 marginBottom: 4,
               }}
             >
-              Records personnels 🏅
+              Records personnels
             </Text>
             {stats.personal_records.map((pr, i) => (
               <PRRow key={pr.exercice} pr={pr} rank={i + 1} />
@@ -771,7 +771,7 @@ function ProgressTab({
       {/* Empty state */}
       {!isLoading && !stats && (
         <View style={{ alignItems: "center", paddingTop: 60 }}>
-          <Text style={{ fontSize: 52 }}>📊</Text>
+          <Ionicons name="bar-chart-outline" size={52} color="#3D3D3D" />
           <Text
             style={{
               color: "#FFF",
@@ -1079,7 +1079,7 @@ function WorkoutsTab({
         </View>
       ) : filtered.length === 0 ? (
         <View style={{ alignItems: "center", paddingTop: 60 }}>
-          <Text style={{ fontSize: 52 }}>🏋️</Text>
+          <Ionicons name="barbell-outline" size={52} color="#3D3D3D" />
           <Text
             style={{
               color: "#FFF",
@@ -1409,7 +1409,7 @@ function ActivitiesTab({
         </View>
       ) : !hasAny ? (
         <View style={{ alignItems: "center", paddingTop: 60 }}>
-          <Text style={{ fontSize: 52 }}>🏅</Text>
+          <Ionicons name="ribbon-outline" size={52} color="#3D3D3D" />
           <Text
             style={{
               color: "#FFF",

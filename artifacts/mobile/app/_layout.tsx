@@ -150,8 +150,10 @@ function RootNavigator() {
 
     const inAuthGroup = segments[0] === "(auth)";
     const inTabsGroup = segments[0] === "(tabs)";
+    // Routes accessible without authentication
+    const UNPROTECTED_ROUTES = ["strava-callback", "invite-checkout"];
 
-    if (!token && !inAuthGroup) {
+    if (!token && !inAuthGroup && !UNPROTECTED_ROUTES.includes(segments[0] ?? "")) {
       router.replace("/(auth)/login");
       return;
     }
@@ -200,6 +202,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="strava-callback" />
+        <Stack.Screen name="invite-checkout" />
       </Stack>
       <BrandedSplash visible={isLoading} />
     </>

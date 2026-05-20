@@ -91,8 +91,11 @@ export const NIVEAU_ACTIVITE_LABELS: Record<NiveauActivite, string> = {
 // --- Coach Dashboard ---
 
 export interface ChartPoint {
-  label: string;
-  value: number;
+  label?: string;
+  value?: number;
+  // Backend may return these aliases
+  day?: string;
+  sessions?: number;
 }
 
 export interface CoachAnalytics {
@@ -109,13 +112,15 @@ export interface Client {
   nom: string;
   email: string;
   telephone: string;
+  invitation_status?: "pending" | "paid" | "activated" | "expired" | "cancelled" | null;
 }
 
 export interface Seance {
   id: number;
   titre: string;
   jour_prevu: string;
-  heure_prevue?: string;
+  heure_debut?: string | null;
+  heure_fin?: string | null;
   athlete_nom?: string;
   athlete_prenom?: string;
   statut?: string;

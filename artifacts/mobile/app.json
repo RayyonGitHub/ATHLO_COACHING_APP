@@ -50,7 +50,6 @@
           "enableGooglePay": false
         }
       ],
-      "expo-sharing",
       [
         "expo-image-picker",
         {

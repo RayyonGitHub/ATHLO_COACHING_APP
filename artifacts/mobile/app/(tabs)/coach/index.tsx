@@ -258,7 +258,7 @@ function SeanceRow({ seance }: { seance: Seance }) {
           ) : null}
         </View>
 
-        {seance.heure_prevue ? (
+        {seance.heure_debut ? (
           <View
             style={{
               backgroundColor: colors.cardAlt,
@@ -274,7 +274,7 @@ function SeanceRow({ seance }: { seance: Seance }) {
                 fontWeight: "700",
               }}
             >
-              {seance.heure_prevue}
+              {seance.heure_debut}
             </Text>
           </View>
         ) : null}
@@ -448,7 +448,7 @@ export default function CoachDashboard() {
   const { analytics, clients, seances, isLoading, error, refetch } = useDashboard();
   const { unreadCount: notifCount, refetch: refetchNotifs } = useCoachNotifications();
 
-  useFocusEffect(useCallback(() => { void refetchNotifs(); }, [refetchNotifs]));
+  useFocusEffect(useCallback(() => { void refetchNotifs(); refetch(); }, [refetchNotifs, refetch]));
   const { openDrawer } = useDrawer();
 
   const firstName =
@@ -461,8 +461,11 @@ export default function CoachDashboard() {
 
   const isProfileIncomplete = !coach?.prenom?.trim() || !coach?.nom?.trim();
 
-  const chartLabels = analytics?.chart_data?.map((p) => p.label) ?? [];
-  const chartValues = analytics?.chart_data?.map((p) => (isNaN(p.value) || !isFinite(p.value) ? 0 : p.value)) ?? [];
+  const chartLabels = analytics?.chart_data?.map((p) => p.label ?? p.day ?? "") ?? [];
+  const chartValues = analytics?.chart_data?.map((p) => {
+    const v = p.value ?? p.sessions ?? 0;
+    return isNaN(v) || !isFinite(v) ? 0 : v;
+  }) ?? [];
 
   return (
     <SafeAreaView className="flex-1 bg-background">
