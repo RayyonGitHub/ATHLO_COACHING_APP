@@ -1,134 +1,36 @@
-import { router, useFocusEffect } from "expo-router";
-import React, { useCallback, useRef } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Dimensions,
   Pressable,
-  RefreshControl,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from "react-native";
-import { BarChart } from "react-native-chart-kit";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { SectionHeader } from "@/components/SectionHeader";
-import { muted } from "@/lib/design-tokens";
+import { useAthleteDashboard } from "@/hooks/useAthleteDashboard";
 import { useAthleteStats } from "@/hooks/useAthleteStats";
-import type { AthletePersonalRecord, AthleteRecentSession } from "@/lib/types";
+import type {
+  AthleteDashboardStats,
+  AthletePersonalRecord,
+  AthleteRecentSession,
+  AthleteStats,
+  ExternalActivity,
+  SeanceDetail,
+  StatsSemaine,
+} from "@/lib/types";
 
-const CHART_W = Dimensions.get("window").width - 48;
+// ─── Constants ────────────────────────────────────────────────────────────────
 
-// ---------------------------------------------------------------------------
-// Skeleton
-// ---------------------------------------------------------------------------
+const W = Dimensions.get("window").width;
+const ACCENT = "#FF6B00";
 
-function Skeleton({ h, className }: { h: number; className?: string }) {
-  const anim = useRef(new Animated.Value(0.4)).current;
-  React.useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(anim, { toValue: 1, duration: 800, useNativeDriver: true }),
-        Animated.timing(anim, { toValue: 0.4, duration: 800, useNativeDriver: true }),
-      ])
-    ).start();
-  }, [anim]);
-  return (
-    <Animated.View
-      style={{ width: "100%", height: h, borderRadius: 10, backgroundColor: "#2D2D2D", opacity: anim }}
-      className={className}
-    />
-  );
-}
-
-// ---------------------------------------------------------------------------
-// KPI card
-// ---------------------------------------------------------------------------
-
-function KpiCard({ icon, label, value, color }: { icon: string; label: string; value: string; color: string }) {
-  return (
-    <View
-      className="flex-1 bg-card border border-border rounded-2xl p-4"
-      style={{ borderTopWidth: 3, borderTopColor: color }}
-    >
-      <View
-        style={{
-          width: 36,
-          height: 36,
-          borderRadius: 18,
-          backgroundColor: muted(color, 0.15),
-          alignItems: "center",
-          justifyContent: "center",
-          marginBottom: 8,
-        }}
-      >
-        <Text style={{ fontSize: 18 }}>{icon}</Text>
-      </View>
-      <Text className="text-white font-black text-xl">{value}</Text>
-      <Text className="text-gray-500 text-xs mt-0.5 uppercase font-bold" numberOfLines={1}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Muscle distribution
-// ---------------------------------------------------------------------------
-
-const MUSCLE_COLORS: Record<string, string> = {
-  FORCE: "#FF6B00",
-  CARDIO: "#22C55E",
-  SOUPLESSE: "#6366F1",
-  ALTERO: "#F59E0B",
-  GYM: "#EC4899",
-};
-
-const MUSCLE_ICONS: Record<string, string> = {
-  FORCE: "💪",
-  CARDIO: "🏃",
-  SOUPLESSE: "🧘",
-  ALTERO: "🏋️",
-  GYM: "🤸",
-};
-
-function MuscleDistribution({ data }: { data: { name: string; value: number }[] }) {
-  if (data.length === 0) {
-    return (
-      <View className="items-center py-8">
-        <Text className="text-gray-500 text-sm">Aucune donnée musculaire</Text>
-      </View>
-    );
-  }
-  const total = data.reduce((acc, d) => acc + d.value, 1);
-  return (
-    <View className="gap-3">
-      {data.map((point) => {
-        const pct = point.value / total;
-        const color = MUSCLE_COLORS[point.name] ?? "#6B7280";
-        const icon = MUSCLE_ICONS[point.name] ?? "🏅";
-        return (
-          <View key={point.name}>
-            <View className="flex-row items-center justify-between mb-1.5">
-              <View className="flex-row items-center gap-2">
-                <Text style={{ fontSize: 14 }}>{icon}</Text>
-                <Text className="text-gray-300 text-sm font-semibold">{point.name}</Text>
-              </View>
-              <Text className="text-gray-500 text-xs">{Math.round(pct * 100)}%</Text>
-            </View>
-            <View className="h-2.5 bg-[#2D2D2D] rounded-full overflow-hidden">
-              <View style={{ width: `${pct * 100}%`, height: "100%", backgroundColor: color, borderRadius: 9999 }} />
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Personal Records
-// ---------------------------------------------------------------------------
+const TABS = ["Progress", "Workouts", "Activities"] as const;
+type Tab = (typeof TABS)[number];
 
 const CAT_COLOR: Record<string, string> = {
   FORCE: "#FF6B00",
@@ -138,358 +40,1570 @@ const CAT_COLOR: Record<string, string> = {
   GYM: "#EC4899",
 };
 const CAT_ICON: Record<string, string> = {
-  FORCE: "💪", CARDIO: "🏃", SOUPLESSE: "🧘", ALTERO: "🏋️", GYM: "🤸",
+  FORCE: "💪",
+  CARDIO: "🏃",
+  SOUPLESSE: "🧘",
+  ALTERO: "🏋️",
+  GYM: "🤸",
 };
+const CARD_ACCENTS = [ACCENT, "#6366F1", "#22C55E", "#F59E0B", "#EC4899", "#06B6D4"];
 
-function PersonalRecordRow({ item, rank }: { item: AthletePersonalRecord; rank: number }) {
-  const color = CAT_COLOR[item.categorie] ?? "#6B7280";
-  const icon = CAT_ICON[item.categorie] ?? "🏅";
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function fmtVol(v: number): string {
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 1_000) return `${Math.round(v / 1_000)}k`;
+  return String(v);
+}
+
+function fmtDuration(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (h > 0) return `${h}h${m > 0 ? String(m).padStart(2, "0") : ""}`;
+  return `${m}min`;
+}
+
+function fmtPace(distM: number, durS: number): string {
+  if (distM <= 0 || durS <= 0) return "—";
+  const secPerKm = durS / (distM / 1000);
+  const m = Math.floor(secPerKm / 60);
+  const s = Math.round(secPerKm % 60);
+  return `${m}'${String(s).padStart(2, "0")}"`;
+}
+
+function dateToStr(d: Date): string {
+  return d.toISOString().split("T")[0] ?? "";
+}
+
+function getThisWeekMon(): Date {
+  const today = new Date();
+  const dow = today.getDay(); // 0=Sun
+  const mon = new Date(today);
+  mon.setDate(today.getDate() - (dow === 0 ? 6 : dow - 1));
+  mon.setHours(0, 0, 0, 0);
+  return mon;
+}
+
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+
+function Skeleton({ h, r = 14 }: { h: number; r?: number }) {
+  const anim = useRef(new Animated.Value(0.3)).current;
+  React.useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, { toValue: 0.8, duration: 900, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0.3, duration: 900, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim]);
+  return (
+    <Animated.View
+      style={{ height: h, borderRadius: r, backgroundColor: "#1C1C1C", opacity: anim }}
+    />
+  );
+}
+
+// ─── Top tab bar ──────────────────────────────────────────────────────────────
+
+function TopTabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void }) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        marginHorizontal: 20,
+        marginTop: 8,
+        marginBottom: 2,
+        backgroundColor: "#141414",
+        borderRadius: 18,
+        padding: 4,
+        borderWidth: 1,
+        borderColor: "#1E1E1E",
+      }}
+    >
+      {TABS.map((tab) => {
+        const isActive = tab === active;
+        return (
+          <Pressable
+            key={tab}
+            onPress={() => onChange(tab)}
+            style={{
+              flex: 1,
+              paddingVertical: 10,
+              alignItems: "center",
+              borderRadius: 14,
+              backgroundColor: isActive ? ACCENT : "transparent",
+            }}
+          >
+            <Text
+              style={{
+                color: isActive ? "#fff" : "#5A5A5A",
+                fontWeight: "900",
+                fontSize: 11,
+                textTransform: "uppercase",
+                letterSpacing: 0.6,
+              }}
+            >
+              {tab}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PROGRESS TAB
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function WeeklyStatsStrip({ week }: { week: StatsSemaine }) {
+  const rate =
+    week.seances_total > 0
+      ? Math.round((week.seances_faites / week.seances_total) * 100)
+      : 0;
+
+  const items = [
+    { icon: "🏋️", value: `${week.seances_faites}/${week.seances_total}`, label: "Séances" },
+    { icon: "📦", value: `${fmtVol(week.volume_total)} kg`, label: "Volume" },
+    { icon: "🔥", value: `${week.streak}j`, label: "Streak" },
+    { icon: "📈", value: week.seances_total > 0 ? `${rate}%` : "—", label: "Assiduité" },
+  ];
+
+  return (
+    <View style={{ flexDirection: "row", gap: 8, marginBottom: 16 }}>
+      {items.map((it) => (
+        <View
+          key={it.label}
+          style={{
+            flex: 1,
+            backgroundColor: "#111",
+            borderRadius: 16,
+            padding: 10,
+            borderWidth: 1,
+            borderColor: "#1E1E1E",
+            alignItems: "center",
+          }}
+        >
+          <Text style={{ fontSize: 16, marginBottom: 4 }}>{it.icon}</Text>
+          <Text
+            style={{ color: "#FFF", fontWeight: "900", fontSize: 15, letterSpacing: -0.5 }}
+            numberOfLines={1}
+          >
+            {it.value}
+          </Text>
+          <Text
+            style={{
+              color: "#5A5A5A",
+              fontSize: 9,
+              fontWeight: "800",
+              textTransform: "uppercase",
+              marginTop: 2,
+              letterSpacing: 0.3,
+            }}
+          >
+            {it.label}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function WeeklyBarChart({ seances }: { seances: SeanceDetail[] }) {
+  const mon = getThisWeekMon();
+  const DAY_LABELS = ["L", "M", "M", "J", "V", "S", "D"];
+  const todayIdx = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
+
+  const dayCounts = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(mon);
+    d.setDate(mon.getDate() + i);
+    const str = dateToStr(d);
+    return seances.filter((s) => s.jour_prevu === str && s.est_completee).length;
+  });
+
+  const max = Math.max(...dayCounts, 1);
+  const total = dayCounts.reduce((a, b) => a + b, 0);
+
+  return (
+    <View
+      style={{
+        backgroundColor: "#111",
+        borderRadius: 20,
+        padding: 16,
+        borderWidth: 1,
+        borderColor: "#1E1E1E",
+        marginBottom: 16,
+      }}
+    >
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 14 }}>
+        <Text
+          style={{
+            color: "#5A5A5A",
+            fontSize: 10,
+            fontWeight: "800",
+            textTransform: "uppercase",
+            letterSpacing: 0.8,
+          }}
+        >
+          Cette semaine
+        </Text>
+        <Text style={{ color: ACCENT, fontSize: 10, fontWeight: "900" }}>
+          {total} séance{total !== 1 ? "s" : ""}
+        </Text>
+      </View>
+
+      <View style={{ flexDirection: "row", alignItems: "flex-end", height: 80, gap: 5 }}>
+        {dayCounts.map((count, i) => {
+          const barH = Math.max((count / max) * 60, count > 0 ? 8 : 3);
+          const isToday = i === todayIdx;
+          const isPast = i < todayIdx;
+          const barColor =
+            count > 0
+              ? isToday
+                ? ACCENT
+                : isPast
+                ? "#2E2E2E"
+                : "#232323"
+              : "#181818";
+          return (
+            <View
+              key={i}
+              style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", height: 80 }}
+            >
+              {count > 0 && (
+                <Text
+                  style={{
+                    color: isToday ? ACCENT : "#6B7280",
+                    fontSize: 9,
+                    fontWeight: "900",
+                    marginBottom: 3,
+                  }}
+                >
+                  {count}
+                </Text>
+              )}
+              <View
+                style={{
+                  width: "100%",
+                  height: barH,
+                  borderRadius: 5,
+                  backgroundColor: barColor,
+                }}
+              />
+            </View>
+          );
+        })}
+      </View>
+
+      <View style={{ flexDirection: "row", gap: 5, marginTop: 8 }}>
+        {DAY_LABELS.map((lbl, i) => (
+          <View key={i} style={{ flex: 1, alignItems: "center" }}>
+            <Text
+              style={{
+                color: i === todayIdx ? ACCENT : "#333",
+                fontSize: 9,
+                fontWeight: i === todayIdx ? "900" : "700",
+              }}
+            >
+              {lbl}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function StreakGrid({ completedDates }: { completedDates: Set<string> }) {
+  const today = new Date();
+  const days = Array.from({ length: 28 }, (_, i) => {
+    const d = new Date(today);
+    d.setDate(today.getDate() - 27 + i);
+    return {
+      str: dateToStr(d),
+      isToday: i === 27,
+      day: d.getDate(),
+    };
+  });
+  const weeks = [days.slice(0, 7), days.slice(7, 14), days.slice(14, 21), days.slice(21, 28)];
+  const total = days.filter((d) => completedDates.has(d.str)).length;
+
+  return (
+    <View
+      style={{
+        backgroundColor: "#111",
+        borderRadius: 20,
+        padding: 16,
+        borderWidth: 1,
+        borderColor: "#1E1E1E",
+        marginBottom: 16,
+      }}
+    >
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
+        <Text
+          style={{
+            color: "#5A5A5A",
+            fontSize: 10,
+            fontWeight: "800",
+            textTransform: "uppercase",
+            letterSpacing: 0.8,
+          }}
+        >
+          Régularité — 28 jours
+        </Text>
+        <Text style={{ color: ACCENT, fontSize: 10, fontWeight: "900" }}>
+          {total} actif{total !== 1 ? "s" : ""}
+        </Text>
+      </View>
+
+      {/* Day headers */}
+      <View style={{ flexDirection: "row", marginBottom: 8 }}>
+        {["L", "M", "M", "J", "V", "S", "D"].map((d, i) => (
+          <View key={i} style={{ flex: 1, alignItems: "center" }}>
+            <Text style={{ color: "#2E2E2E", fontSize: 9, fontWeight: "700" }}>{d}</Text>
+          </View>
+        ))}
+      </View>
+
+      {weeks.map((week, wi) => (
+        <View key={wi} style={{ flexDirection: "row", marginBottom: 8 }}>
+          {week.map((day) => {
+            const done = completedDates.has(day.str);
+            return (
+              <View key={day.str} style={{ flex: 1, alignItems: "center" }}>
+                <View
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 9,
+                    backgroundColor: done ? ACCENT : day.isToday ? "#1C1C1C" : "#0D0D0D",
+                    borderWidth: day.isToday ? 1 : 0,
+                    borderColor: ACCENT,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {done ? (
+                    <Ionicons name="checkmark" size={13} color="#fff" />
+                  ) : (
+                    <Text style={{ color: "#2E2E2E", fontSize: 9, fontWeight: "700" }}>
+                      {day.day}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      ))}
+
+      <View style={{ flexDirection: "row", gap: 16, marginTop: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: ACCENT }} />
+          <Text style={{ color: "#5A5A5A", fontSize: 10 }}>Séance réalisée</Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <View
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: 3,
+              backgroundColor: "#1C1C1C",
+              borderWidth: 1,
+              borderColor: ACCENT,
+            }}
+          />
+          <Text style={{ color: "#5A5A5A", fontSize: 10 }}>Aujourd'hui</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function MuscleDistChart({ data }: { data: { name: string; value: number }[] }) {
+  const total = data.reduce((a, d) => a + d.value, 1);
+  return (
+    <View
+      style={{
+        backgroundColor: "#111",
+        borderRadius: 20,
+        padding: 16,
+        borderWidth: 1,
+        borderColor: "#1E1E1E",
+        marginBottom: 16,
+      }}
+    >
+      <Text
+        style={{
+          color: "#5A5A5A",
+          fontSize: 10,
+          fontWeight: "800",
+          textTransform: "uppercase",
+          letterSpacing: 0.8,
+          marginBottom: 14,
+        }}
+      >
+        Répartition musculaire
+      </Text>
+      <View style={{ gap: 10 }}>
+        {data.map((d) => {
+          const pct = d.value / total;
+          const color = CAT_COLOR[d.name] ?? "#6B7280";
+          return (
+            <View key={d.name}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  marginBottom: 5,
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                  <Text style={{ fontSize: 13 }}>{CAT_ICON[d.name] ?? "🏅"}</Text>
+                  <Text style={{ color: "#D1D5DB", fontSize: 12, fontWeight: "700" }}>
+                    {d.name}
+                  </Text>
+                </View>
+                <Text style={{ color: "#5A5A5A", fontSize: 11, fontWeight: "700" }}>
+                  {Math.round(pct * 100)}%
+                </Text>
+              </View>
+              <View
+                style={{
+                  height: 6,
+                  backgroundColor: "#1A1A1A",
+                  borderRadius: 3,
+                  overflow: "hidden",
+                }}
+              >
+                <View
+                  style={{
+                    width: `${pct * 100}%`,
+                    height: "100%",
+                    backgroundColor: color,
+                    borderRadius: 3,
+                  }}
+                />
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function PRRow({ pr, rank }: { pr: AthletePersonalRecord; rank: number }) {
+  const color = CAT_COLOR[pr.categorie] ?? "#6B7280";
+  const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : null;
   return (
     <View
       style={{
         flexDirection: "row",
         alignItems: "center",
-        paddingVertical: 12,
+        paddingVertical: 11,
         borderBottomWidth: 1,
-        borderBottomColor: "#1C1C1C",
-        gap: 12,
+        borderBottomColor: "#141414",
+        gap: 10,
       }}
     >
-      {/* Rank */}
-      <View style={{ width: 28, alignItems: "center" }}>
-        {rank <= 3 ? (
-          <Text style={{ fontSize: 16 }}>
-            {rank === 1 ? "🥇" : rank === 2 ? "🥈" : "🥉"}
-          </Text>
+      <View style={{ width: 24, alignItems: "center" }}>
+        {medal ? (
+          <Text style={{ fontSize: 14 }}>{medal}</Text>
         ) : (
-          <Text style={{ color: "#3D3D3D", fontSize: 12, fontWeight: "800" }}>
+          <Text style={{ color: "#2E2E2E", fontSize: 11, fontWeight: "800" }}>
             {String(rank).padStart(2, "0")}
           </Text>
         )}
       </View>
 
-      {/* Category icon pill */}
       <View
         style={{
-          width: 38,
-          height: 38,
+          width: 36,
+          height: 36,
           borderRadius: 10,
-          backgroundColor: muted(color, 0.15),
+          backgroundColor: `${color}20`,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <Text style={{ fontSize: 16 }}>{icon}</Text>
+        <Text style={{ fontSize: 15 }}>{CAT_ICON[pr.categorie] ?? "🏅"}</Text>
       </View>
 
-      {/* Name */}
       <View style={{ flex: 1 }}>
         <Text
           style={{ color: "#F1F1F1", fontWeight: "800", fontSize: 13 }}
           numberOfLines={1}
         >
-          {item.exercice}
+          {pr.exercice}
         </Text>
-        <Text style={{ color: "#6B7280", fontSize: 10, marginTop: 2, textTransform: "uppercase", fontWeight: "700" }}>
-          {item.categorie}
+        <Text
+          style={{
+            color: "#5A5A5A",
+            fontSize: 10,
+            fontWeight: "700",
+            textTransform: "uppercase",
+            marginTop: 1,
+          }}
+        >
+          {pr.categorie}
         </Text>
       </View>
 
-      {/* Best weight badge */}
       <View
         style={{
-          backgroundColor: muted(color, 0.12),
+          backgroundColor: `${color}18`,
           borderRadius: 10,
           paddingHorizontal: 10,
-          paddingVertical: 5,
+          paddingVertical: 6,
           borderWidth: 1,
-          borderColor: muted(color, 0.25),
+          borderColor: `${color}30`,
           alignItems: "center",
+          minWidth: 64,
         }}
       >
-        <Text style={{ color, fontWeight: "900", fontSize: 16 }}>
-          {item.best_weight % 1 === 0 ? item.best_weight : item.best_weight.toFixed(1)}
-          <Text style={{ fontSize: 10, fontWeight: "700" }}>kg</Text>
+        <Text style={{ color, fontWeight: "900", fontSize: 18 }}>
+          {pr.best_weight % 1 === 0 ? pr.best_weight : pr.best_weight.toFixed(1)}
+          <Text style={{ fontSize: 10, fontWeight: "700" }}> kg</Text>
         </Text>
-        <Text style={{ color: "#6B7280", fontSize: 9, fontWeight: "700" }}>
-          {item.best_reps} reps
+        <Text style={{ color: "#5A5A5A", fontSize: 9, fontWeight: "700" }}>
+          {pr.best_reps} reps max
         </Text>
       </View>
     </View>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Recent sessions
-// ---------------------------------------------------------------------------
+function ProgressTab({
+  stats,
+  seances,
+  dashStats,
+  isLoading,
+}: {
+  stats: AthleteStats | null;
+  seances: SeanceDetail[];
+  dashStats: AthleteDashboardStats | null;
+  isLoading: boolean;
+}) {
+  const completedDates = useMemo(
+    () =>
+      new Set(
+        seances
+          .filter((s) => s.est_completee && s.jour_prevu)
+          .map((s) => s.jour_prevu)
+      ),
+    [seances]
+  );
 
-function RecentSessionRow({ item }: { item: AthleteRecentSession }) {
-  const vol = item.volume_total;
-  const volStr = vol >= 1000 ? `${Math.round(vol / 1000)}k kg` : `${vol} kg`;
+  const week = dashStats?.stats_semaine;
+
+  return (
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 40 }}
+    >
+      {/* All-time headline */}
+      <View
+        style={{
+          backgroundColor: "#111",
+          borderRadius: 20,
+          padding: 16,
+          borderWidth: 1,
+          borderColor: "#1E1E1E",
+          marginBottom: 16,
+        }}
+      >
+        <Text
+          style={{
+            color: "#5A5A5A",
+            fontSize: 10,
+            fontWeight: "800",
+            textTransform: "uppercase",
+            letterSpacing: 0.8,
+            marginBottom: 6,
+          }}
+        >
+          Tout le temps
+        </Text>
+        {isLoading ? (
+          <Skeleton h={56} r={10} />
+        ) : (
+          <>
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+              <Text
+                style={{ color: "#FFF", fontWeight: "900", fontSize: 38, letterSpacing: -1.5 }}
+              >
+                {stats?.summary.total_sessions ?? 0}
+              </Text>
+              <Text style={{ color: "#5A5A5A", fontSize: 14, fontWeight: "700" }}>
+                séances réalisées
+              </Text>
+            </View>
+            <View
+              style={{
+                flexDirection: "row",
+                gap: 20,
+                marginTop: 10,
+                paddingTop: 10,
+                borderTopWidth: 1,
+                borderTopColor: "#1A1A1A",
+              }}
+            >
+              <View>
+                <Text style={{ color: ACCENT, fontWeight: "900", fontSize: 20 }}>
+                  {fmtVol(stats?.summary.total_volume ?? 0)} kg
+                </Text>
+                <Text
+                  style={{
+                    color: "#5A5A5A",
+                    fontSize: 9,
+                    fontWeight: "800",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  Volume total
+                </Text>
+              </View>
+              <View style={{ width: 1, backgroundColor: "#1A1A1A" }} />
+              <View>
+                <Text style={{ color: "#6366F1", fontWeight: "900", fontSize: 20 }}>
+                  {(stats?.summary.total_reps ?? 0) >= 1000
+                    ? `${Math.round((stats?.summary.total_reps ?? 0) / 1000)}k`
+                    : String(stats?.summary.total_reps ?? 0)}
+                </Text>
+                <Text
+                  style={{
+                    color: "#5A5A5A",
+                    fontSize: 9,
+                    fontWeight: "800",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  Reps totales
+                </Text>
+              </View>
+            </View>
+          </>
+        )}
+      </View>
+
+      {/* Weekly summary */}
+      <Text
+        style={{
+          color: "#5A5A5A",
+          fontSize: 10,
+          fontWeight: "800",
+          textTransform: "uppercase",
+          letterSpacing: 0.8,
+          marginBottom: 10,
+        }}
+      >
+        Cette semaine
+      </Text>
+      {isLoading ? (
+        <View style={{ marginBottom: 16 }}>
+          <Skeleton h={72} />
+        </View>
+      ) : week ? (
+        <WeeklyStatsStrip week={week} />
+      ) : null}
+
+      {/* Weekly bar chart */}
+      {isLoading ? (
+        <View style={{ marginBottom: 16 }}>
+          <Skeleton h={120} />
+        </View>
+      ) : (
+        <WeeklyBarChart seances={seances} />
+      )}
+
+      {/* 28-day streak */}
+      {isLoading ? (
+        <View style={{ marginBottom: 16 }}>
+          <Skeleton h={190} />
+        </View>
+      ) : (
+        <StreakGrid completedDates={completedDates} />
+      )}
+
+      {/* Muscle distribution */}
+      {!isLoading &&
+        stats?.muscle_distribution &&
+        stats.muscle_distribution.length > 0 && (
+          <MuscleDistChart data={stats.muscle_distribution} />
+        )}
+
+      {/* Personal records */}
+      {!isLoading &&
+        stats?.personal_records &&
+        stats.personal_records.length > 0 && (
+          <View
+            style={{
+              backgroundColor: "#111",
+              borderRadius: 20,
+              paddingHorizontal: 16,
+              paddingBottom: 8,
+              borderWidth: 1,
+              borderColor: "#1E1E1E",
+            }}
+          >
+            <Text
+              style={{
+                color: "#5A5A5A",
+                fontSize: 10,
+                fontWeight: "800",
+                textTransform: "uppercase",
+                letterSpacing: 0.8,
+                paddingTop: 14,
+                marginBottom: 4,
+              }}
+            >
+              Records personnels 🏅
+            </Text>
+            {stats.personal_records.map((pr, i) => (
+              <PRRow key={pr.exercice} pr={pr} rank={i + 1} />
+            ))}
+          </View>
+        )}
+
+      {/* Empty state */}
+      {!isLoading && !stats && (
+        <View style={{ alignItems: "center", paddingTop: 60 }}>
+          <Text style={{ fontSize: 52 }}>📊</Text>
+          <Text
+            style={{
+              color: "#FFF",
+              fontWeight: "900",
+              fontSize: 18,
+              marginTop: 16,
+              marginBottom: 8,
+            }}
+          >
+            Pas encore de données
+          </Text>
+          <Text style={{ color: "#5A5A5A", fontSize: 13, textAlign: "center", lineHeight: 20 }}>
+            Complétez vos premières séances{"\n"}pour voir vos statistiques ici
+          </Text>
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// WORKOUTS TAB
+// ═══════════════════════════════════════════════════════════════════════════════
+
+type DiffFilter = "TOUT" | "FACILE" | "MODÉRÉ" | "INTENSE";
+
+const DIFF_COLORS: Record<DiffFilter, string> = {
+  TOUT: "#6B7280",
+  FACILE: "#22C55E",
+  MODÉRÉ: "#F59E0B",
+  INTENSE: "#EF4444",
+};
+const DIFF_STARS: Record<DiffFilter, string> = {
+  TOUT: "•••",
+  FACILE: "●○○",
+  MODÉRÉ: "●●○",
+  INTENSE: "●●●",
+};
+
+function getDifficulty(exCount: number): Exclude<DiffFilter, "TOUT"> {
+  if (exCount <= 3) return "FACILE";
+  if (exCount <= 6) return "MODÉRÉ";
+  return "INTENSE";
+}
+
+function estimateDuration(exCount: number): string {
+  const min = Math.max(20, exCount * 8 + 5);
+  if (min >= 60) {
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    return m > 0 ? `${h}h${m}min` : `${h}h`;
+  }
+  return `~${min}min`;
+}
+
+function getExNames(s: SeanceDetail): string[] {
+  if (s.exercices_details?.length) {
+    return s.exercices_details.slice(0, 4).map((e) => e.exercice_nom ?? "");
+  }
+  if (s.exercices?.length) {
+    return s.exercices.slice(0, 4).map((e) => e.nom ?? "");
+  }
+  return [];
+}
+
+function WorkoutCard({ seance, accent }: { seance: SeanceDetail; accent: string }) {
+  const names = getExNames(seance);
+  const exCount =
+    names.length ||
+    (seance.exercices_details?.length ?? 0) ||
+    (seance.exercices?.length ?? 0);
+  const diff = getDifficulty(exCount);
+  const diffColor = DIFF_COLORS[diff];
+  const hasDate = Boolean(seance.jour_prevu);
+  const dateLabel = hasDate
+    ? new Date(seance.jour_prevu + "T00:00:00").toLocaleDateString("fr-FR", {
+        weekday: "long",
+        day: "numeric",
+        month: "short",
+      })
+    : "Non planifiée";
+
   return (
     <View
       style={{
-        flexDirection: "row",
-        alignItems: "center",
-        backgroundColor: "#111111",
-        borderRadius: 14,
+        backgroundColor: "#0D0D0D",
+        borderRadius: 22,
         borderWidth: 1,
-        borderColor: "#1E1E1E",
-        marginBottom: 8,
+        borderColor: "#1A1A1A",
+        marginBottom: 14,
         overflow: "hidden",
       }}
     >
-      <View style={{ width: 3, alignSelf: "stretch", backgroundColor: "#FF6B00" }} />
-      <View style={{ flex: 1, paddingHorizontal: 12, paddingVertical: 10, gap: 2 }}>
-        <Text style={{ color: "#F1F1F1", fontWeight: "800", fontSize: 13 }} numberOfLines={1}>
-          {item.titre}
-        </Text>
-        <Text style={{ color: "#6B7280", fontSize: 11 }}>
-          {item.nb_exercices} exercice{item.nb_exercices > 1 ? "s" : ""}
-        </Text>
-      </View>
-      <View style={{ alignItems: "flex-end", paddingRight: 12, gap: 2 }}>
-        <Text style={{ color: "#FF6B00", fontWeight: "900", fontSize: 13 }}>{volStr}</Text>
-        <Text style={{ color: "#4B5563", fontSize: 10 }}>{item.date}</Text>
-      </View>
-    </View>
-  );
-}
+      {/* Top accent bar */}
+      <View style={{ height: 4, backgroundColor: accent }} />
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+      <View style={{ padding: 16 }}>
+        {/* Header row */}
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            marginBottom: 12,
+          }}
+        >
+          <View style={{ flex: 1, marginRight: 12 }}>
+            <Text
+              style={{
+                color: "#FFF",
+                fontWeight: "900",
+                fontSize: 19,
+                letterSpacing: -0.5,
+                textTransform: "uppercase",
+                fontStyle: "italic",
+                lineHeight: 22,
+              }}
+              numberOfLines={2}
+            >
+              {seance.titre}
+            </Text>
+            <Text style={{ color: "#5A5A5A", fontSize: 11, marginTop: 4 }}>{dateLabel}</Text>
+          </View>
 
-function formatVolume(v: number): string {
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M kg`;
-  if (v >= 1_000) return `${Math.round(v / 1_000)}k kg`;
-  return `${v} kg`;
-}
+          {/* Difficulty badge */}
+          <View
+            style={{
+              backgroundColor: `${diffColor}18`,
+              borderRadius: 12,
+              paddingHorizontal: 10,
+              paddingVertical: 7,
+              borderWidth: 1,
+              borderColor: `${diffColor}35`,
+              alignItems: "center",
+              minWidth: 64,
+            }}
+          >
+            <Text
+              style={{
+                color: diffColor,
+                fontSize: 8,
+                fontWeight: "900",
+                textTransform: "uppercase",
+                letterSpacing: 0.6,
+              }}
+            >
+              {diff}
+            </Text>
+            <Text style={{ color: diffColor, fontSize: 13, fontWeight: "800", marginTop: 2 }}>
+              {DIFF_STARS[diff]}
+            </Text>
+          </View>
+        </View>
 
-const baseChartConfig = {
-  backgroundColor: "#1E1E1E",
-  backgroundGradientFrom: "#1E1E1E",
-  backgroundGradientTo: "#1E1E1E",
-  decimalPlaces: 0,
-  labelColor: () => "#6B7280",
-} as const;
-
-// ---------------------------------------------------------------------------
-// Main screen
-// ---------------------------------------------------------------------------
-
-export default function AthleteStatsScreen() {
-  const { stats, activities, cardioChartData, isLoading, error, refetch } = useAthleteStats();
-
-  useFocusEffect(useCallback(() => { void refetch(); }, [refetch]));
-
-  const hasCardio = activities.length > 0;
-  const totalKm = activities.reduce((sum, a) => sum + a.distance / 1000, 0).toFixed(1);
-
-  const cardioLabels = cardioChartData.map((p) => p.label);
-  const cardioValues = cardioChartData.map((p) => p.value);
-  const hasCardioData = cardioValues.some((v) => v > 0);
-
-  const prs = stats?.personal_records ?? [];
-  const recentSessions = stats?.recent_sessions ?? [];
-
-  return (
-    <SafeAreaView className="flex-1 bg-background">
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={isLoading}
-            onRefresh={() => void refetch()}
-            tintColor="#FF6B00"
-            colors={["#FF6B00"]}
-          />
-        }
-      >
-        <View className="px-6 pt-6 pb-10">
-          <Text className="text-white font-black italic uppercase tracking-tighter text-3xl mb-1">
-            STATISTIQUES
-          </Text>
-          <Text className="text-gray-400 text-sm mb-6">Vos performances globales</Text>
-
-          {/* Error */}
-          {error && !isLoading && (
-            <View className="bg-card border border-border rounded-2xl p-6 items-center mb-6">
-              <Text className="text-white font-semibold mb-1">Impossible de charger</Text>
-              <Text className="text-gray-500 text-xs text-center mb-4">{error}</Text>
-              <Pressable onPress={() => void refetch()} className="bg-primary rounded-xl px-6 py-2">
-                <Text className="text-white font-black text-xs uppercase">Réessayer</Text>
-              </Pressable>
-            </View>
-          )}
-
-          {/* KPI 2×2 */}
-          <SectionHeader title="RÉSUMÉ" />
-          {isLoading ? (
-            <View className="gap-3 mb-6">
-              <View className="flex-row gap-3">
-                <View className="flex-1"><Skeleton h={90} /></View>
-                <View className="flex-1"><Skeleton h={90} /></View>
-              </View>
-              <View className="flex-row gap-3">
-                <View className="flex-1"><Skeleton h={90} /></View>
-                <View className="flex-1"><Skeleton h={90} /></View>
-              </View>
-            </View>
-          ) : stats ? (
-            <View className="gap-3 mb-6">
-              <View className="flex-row gap-3">
-                <KpiCard icon="🏋️" label="Séances" value={String(stats.summary.total_sessions)} color="#FF6B00" />
-                <KpiCard icon="📦" label="Volume" value={formatVolume(stats.summary.total_volume)} color="#6366F1" />
-              </View>
-              <View className="flex-row gap-3">
-                <KpiCard
-                  icon="🔁"
-                  label="Reps totales"
-                  value={stats.summary.total_reps >= 1000
-                    ? `${Math.round(stats.summary.total_reps / 1000)}k`
-                    : String(stats.summary.total_reps)}
-                  color="#22C55E"
+        {/* Exercise list */}
+        {names.length > 0 && (
+          <View style={{ gap: 5, marginBottom: 14 }}>
+            {names.map((ex, i) => (
+              <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View
+                  style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: accent }}
                 />
-                <KpiCard
-                  icon="🏃"
-                  label="Activités Strava"
-                  value={hasCardio ? `${totalKm} km` : "—"}
-                  color="#FC4C02"
-                />
-              </View>
-            </View>
-          ) : null}
-
-          {/* Personal Records */}
-          <SectionHeader title="RECORDS PERSONNELS" />
-          <View className="bg-card border border-border rounded-2xl px-4 mb-6">
-            {isLoading ? (
-              <>
-                <Skeleton h={54} className="mb-2" />
-                <Skeleton h={54} className="mb-2" />
-                <Skeleton h={54} />
-              </>
-            ) : prs.length > 0 ? (
-              prs.map((pr, i) => (
-                <PersonalRecordRow key={pr.exercice} item={pr} rank={i + 1} />
-              ))
-            ) : (
-              <View className="items-center py-10">
-                <Text style={{ fontSize: 36, marginBottom: 8 }}>🏅</Text>
-                <Text className="text-gray-400 font-semibold text-sm mb-1">Aucun record encore</Text>
-                <Text className="text-gray-600 text-xs text-center">
-                  Complétez des séances avec des poids pour voir vos records
+                <Text style={{ color: "#9CA3AF", fontSize: 12 }} numberOfLines={1}>
+                  {ex}
                 </Text>
               </View>
+            ))}
+            {exCount > 4 && (
+              <Text style={{ color: "#3D3D3D", fontSize: 11, paddingLeft: 13 }}>
+                +{exCount - 4} autres exercices
+              </Text>
             )}
           </View>
-
-          {/* Recent sessions */}
-          <SectionHeader title="DERNIÈRES SÉANCES" />
-          <View className="mb-6">
-            {isLoading ? (
-              <>
-                <Skeleton h={60} className="mb-2" />
-                <Skeleton h={60} className="mb-2" />
-                <Skeleton h={60} />
-              </>
-            ) : recentSessions.length > 0 ? (
-              recentSessions.map((s, i) => (
-                <RecentSessionRow key={i} item={s} />
-              ))
-            ) : (
-              <View className="bg-card border border-border rounded-2xl p-6 items-center">
-                <Text className="text-gray-500 text-sm">Aucune séance enregistrée</Text>
-              </View>
-            )}
+        )}
+        {names.length === 0 && (
+          <View
+            style={{
+              backgroundColor: "#141414",
+              borderRadius: 10,
+              paddingVertical: 8,
+              paddingHorizontal: 12,
+              marginBottom: 14,
+            }}
+          >
+            <Text style={{ color: "#3D3D3D", fontSize: 12, fontStyle: "italic" }}>
+              Exercices à configurer par le coach
+            </Text>
           </View>
+        )}
 
-          {/* Répartition musculaire */}
-          <SectionHeader title="RÉPARTITION MUSCULAIRE" />
-          <View className="bg-card border border-border rounded-2xl p-4 mb-6">
-            {isLoading ? (
-              <>
-                <Skeleton h={18} className="mb-3" />
-                <Skeleton h={18} className="mb-3" />
-                <Skeleton h={18} />
-              </>
-            ) : stats ? (
-              <MuscleDistribution data={stats.muscle_distribution} />
-            ) : null}
+        {/* Footer stats */}
+        <View
+          style={{
+            flexDirection: "row",
+            gap: 14,
+            paddingTop: 10,
+            borderTopWidth: 1,
+            borderTopColor: "#1A1A1A",
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <Ionicons name="time-outline" size={13} color="#4B5563" />
+            <Text style={{ color: "#9CA3AF", fontSize: 12, fontWeight: "700" }}>
+              {estimateDuration(exCount)}
+            </Text>
           </View>
-
-          {/* Cardio Strava */}
-          <SectionHeader
-            title="ACTIVITÉS CARDIO — 7 JOURS"
-            right={
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#FC4C02" }} />
-                <Text style={{ fontSize: 11, fontWeight: "800", color: "#FC4C02", letterSpacing: 0.3 }}>
-                  STRAVA
-                </Text>
-              </View>
-            }
-          />
-          <View className="bg-card border border-border rounded-2xl p-4 mb-6 overflow-hidden">
-            {isLoading ? (
-              <Skeleton h={140} />
-            ) : hasCardio && hasCardioData ? (
-              <BarChart
-                data={{
-                  labels: cardioLabels,
-                  datasets: [{ data: cardioValues }],
-                }}
-                width={CHART_W - 32}
-                height={160}
-                yAxisLabel=""
-                yAxisSuffix="km"
-                chartConfig={{
-                  ...baseChartConfig,
-                  color: () => "#FC4C02",
-                  fillShadowGradient: "#FC4C02",
-                  fillShadowGradientOpacity: 0.3,
-                }}
-                style={{ borderRadius: 12, marginLeft: -16 }}
-                withInnerLines={false}
-              />
-            ) : hasCardio ? (
-              <View className="items-center py-10">
-                <Text className="text-gray-500 text-sm">Aucune activité cette semaine</Text>
-              </View>
-            ) : (
-              <Pressable
-                onPress={() => router.push("/(tabs)/athlete/settings" as never)}
-                className="items-center py-8"
-              >
-                <Text className="text-3xl mb-3">🏃</Text>
-                <Text className="text-white font-semibold text-sm mb-1">
-                  Connectez Strava
-                </Text>
-                <Text className="text-gray-500 text-xs text-center mb-3">
-                  Synchronisez vos activités cardio pour les voir ici
-                </Text>
-                <View className="rounded-full px-4 py-1.5 border" style={{ borderColor: "#FC4C02" }}>
-                  <Text className="text-xs font-bold" style={{ color: "#FC4C02" }}>
-                    Connecter Strava →
-                  </Text>
-                </View>
-              </Pressable>
-            )}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <Ionicons name="barbell-outline" size={13} color="#4B5563" />
+            <Text style={{ color: "#9CA3AF", fontSize: 12, fontWeight: "700" }}>
+              {exCount > 0 ? `${exCount} exercice${exCount > 1 ? "s" : ""}` : "—"}
+            </Text>
           </View>
-
-          {/* Empty state */}
-          {!isLoading && !error && stats && stats.summary.total_sessions === 0 && (
-            <View className="bg-card border border-border rounded-2xl p-8 items-center">
-              <Text className="text-5xl mb-4">📊</Text>
-              <Text className="text-white font-semibold mb-1">Pas encore de données</Text>
-              <Text className="text-gray-500 text-sm text-center">
-                Complétez vos premières séances pour voir vos statistiques
+          {seance.heure_debut && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <Ionicons name="alarm-outline" size={13} color="#4B5563" />
+              <Text style={{ color: "#9CA3AF", fontSize: 12, fontWeight: "700" }}>
+                {seance.heure_debut}
               </Text>
             </View>
           )}
         </View>
+      </View>
+    </View>
+  );
+}
+
+function WorkoutsTab({
+  seances,
+  isLoading,
+}: {
+  seances: SeanceDetail[];
+  isLoading: boolean;
+}) {
+  const [filter, setFilter] = useState<DiffFilter>("TOUT");
+  const FILTERS: DiffFilter[] = ["TOUT", "FACILE", "MODÉRÉ", "INTENSE"];
+
+  const upcoming = useMemo(
+    () =>
+      seances
+        .filter((s) => !s.est_completee)
+        .sort((a, b) => {
+          if (!a.jour_prevu && !b.jour_prevu) return 0;
+          if (!a.jour_prevu) return 1;
+          if (!b.jour_prevu) return -1;
+          return a.jour_prevu.localeCompare(b.jour_prevu);
+        }),
+    [seances]
+  );
+
+  const filtered = useMemo(() => {
+    if (filter === "TOUT") return upcoming;
+    return upcoming.filter((s) => {
+      const n = (s.exercices_details?.length ?? 0) || (s.exercices?.length ?? 0);
+      return getDifficulty(n) === filter;
+    });
+  }, [upcoming, filter]);
+
+  return (
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 }}
+    >
+      {/* Filters */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8, paddingBottom: 16 }}
+      >
+        {FILTERS.map((f) => {
+          const isActive = f === filter;
+          const color = DIFF_COLORS[f];
+          return (
+            <Pressable
+              key={f}
+              onPress={() => setFilter(f)}
+              style={{
+                paddingHorizontal: 16,
+                paddingVertical: 8,
+                borderRadius: 20,
+                backgroundColor: isActive ? color : "#141414",
+                borderWidth: 1,
+                borderColor: isActive ? color : "#1E1E1E",
+              }}
+            >
+              <Text
+                style={{
+                  color: isActive ? "#fff" : "#5A5A5A",
+                  fontWeight: "900",
+                  fontSize: 11,
+                  textTransform: "uppercase",
+                  letterSpacing: 0.4,
+                }}
+              >
+                {f}
+              </Text>
+            </Pressable>
+          );
+        })}
       </ScrollView>
+
+      {isLoading ? (
+        <View style={{ gap: 14 }}>
+          <Skeleton h={200} r={22} />
+          <Skeleton h={200} r={22} />
+        </View>
+      ) : filtered.length === 0 ? (
+        <View style={{ alignItems: "center", paddingTop: 60 }}>
+          <Text style={{ fontSize: 52 }}>🏋️</Text>
+          <Text
+            style={{
+              color: "#FFF",
+              fontWeight: "900",
+              fontSize: 18,
+              marginTop: 16,
+              marginBottom: 8,
+            }}
+          >
+            {upcoming.length === 0 ? "Aucune séance à venir" : "Aucun résultat"}
+          </Text>
+          <Text style={{ color: "#5A5A5A", fontSize: 13, textAlign: "center", lineHeight: 20 }}>
+            {upcoming.length === 0
+              ? "Votre coach n'a pas encore planifié\nde séances"
+              : "Essayez un autre filtre de difficulté"}
+          </Text>
+        </View>
+      ) : (
+        filtered.map((s, i) => (
+          <WorkoutCard
+            key={s.id}
+            seance={s}
+            accent={CARD_ACCENTS[i % CARD_ACCENTS.length] ?? ACCENT}
+          />
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ACTIVITIES TAB
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function GymActivityCard({ session }: { session: AthleteRecentSession }) {
+  const vol = session.volume_total;
+  const volStr = vol >= 1000 ? `${Math.round(vol / 1000)}k kg` : vol > 0 ? `${vol} kg` : "—";
+
+  return (
+    <View
+      style={{
+        backgroundColor: "#111",
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: "#1E1E1E",
+        marginBottom: 12,
+        overflow: "hidden",
+      }}
+    >
+      <View style={{ height: 3, backgroundColor: ACCENT }} />
+      <View style={{ padding: 14 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            marginBottom: 12,
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <Text
+              style={{ color: "#FFF", fontWeight: "900", fontSize: 16, letterSpacing: -0.3 }}
+              numberOfLines={1}
+            >
+              {session.titre}
+            </Text>
+            <Text style={{ color: "#5A5A5A", fontSize: 11, marginTop: 3 }}>{session.date}</Text>
+          </View>
+          <View
+            style={{
+              backgroundColor: `${ACCENT}18`,
+              borderRadius: 8,
+              paddingHorizontal: 9,
+              paddingVertical: 4,
+            }}
+          >
+            <Text style={{ color: ACCENT, fontSize: 9, fontWeight: "900", textTransform: "uppercase" }}>
+              MUSCU
+            </Text>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: "row", gap: 20 }}>
+          <View>
+            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 22 }}>{volStr}</Text>
+            <Text
+              style={{
+                color: "#5A5A5A",
+                fontSize: 9,
+                fontWeight: "800",
+                textTransform: "uppercase",
+                marginTop: 2,
+              }}
+            >
+              Volume soulevé
+            </Text>
+          </View>
+          <View style={{ width: 1, backgroundColor: "#1A1A1A" }} />
+          <View>
+            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 22 }}>
+              {session.nb_exercices}
+            </Text>
+            <Text
+              style={{
+                color: "#5A5A5A",
+                fontSize: 9,
+                fontWeight: "800",
+                textTransform: "uppercase",
+                marginTop: 2,
+              }}
+            >
+              Exercice{session.nb_exercices > 1 ? "s" : ""}
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function CardioActivityCard({ activity }: { activity: ExternalActivity }) {
+  const km = (activity.distance / 1000).toFixed(2);
+  const dur = fmtDuration(activity.duration);
+  const pace = fmtPace(activity.distance, activity.duration);
+  const typeColor =
+    activity.type === "Run"
+      ? "#22C55E"
+      : activity.type === "Ride"
+      ? "#06B6D4"
+      : "#6366F1";
+  const typeLabel =
+    activity.type === "Run"
+      ? "COURSE"
+      : activity.type === "Ride"
+      ? "VÉLO"
+      : (activity.type?.toUpperCase() ?? "CARDIO");
+
+  return (
+    <View
+      style={{
+        backgroundColor: "#111",
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: "#1E1E1E",
+        marginBottom: 12,
+        overflow: "hidden",
+      }}
+    >
+      <View style={{ height: 3, backgroundColor: typeColor }} />
+      <View style={{ padding: 14 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            marginBottom: 14,
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <Text
+              style={{ color: "#FFF", fontWeight: "900", fontSize: 16, letterSpacing: -0.3 }}
+              numberOfLines={1}
+            >
+              {activity.name}
+            </Text>
+            <Text style={{ color: "#5A5A5A", fontSize: 11, marginTop: 3 }}>
+              {new Date(activity.date).toLocaleDateString("fr-FR", {
+                weekday: "long",
+                day: "numeric",
+                month: "short",
+              })}
+            </Text>
+          </View>
+          <View
+            style={{
+              backgroundColor: `${typeColor}18`,
+              borderRadius: 8,
+              paddingHorizontal: 9,
+              paddingVertical: 4,
+            }}
+          >
+            <Text style={{ color: typeColor, fontSize: 9, fontWeight: "900" }}>{typeLabel}</Text>
+          </View>
+        </View>
+
+        {/* Stats row */}
+        <View style={{ flexDirection: "row", gap: 18 }}>
+          <View>
+            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 22 }}>{km}</Text>
+            <Text
+              style={{
+                color: "#5A5A5A",
+                fontSize: 9,
+                fontWeight: "800",
+                textTransform: "uppercase",
+                marginTop: 2,
+              }}
+            >
+              km
+            </Text>
+          </View>
+          <View style={{ width: 1, backgroundColor: "#1A1A1A" }} />
+          <View>
+            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 22 }}>{dur}</Text>
+            <Text
+              style={{
+                color: "#5A5A5A",
+                fontSize: 9,
+                fontWeight: "800",
+                textTransform: "uppercase",
+                marginTop: 2,
+              }}
+            >
+              Durée
+            </Text>
+          </View>
+          <View style={{ width: 1, backgroundColor: "#1A1A1A" }} />
+          <View>
+            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 22 }}>{pace}</Text>
+            <Text
+              style={{
+                color: "#5A5A5A",
+                fontSize: 9,
+                fontWeight: "800",
+                textTransform: "uppercase",
+                marginTop: 2,
+              }}
+            >
+              Allure /km
+            </Text>
+          </View>
+        </View>
+
+        {activity.elevation != null && activity.elevation > 0 && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 10 }}>
+            <Ionicons name="trending-up-outline" size={12} color="#5A5A5A" />
+            <Text style={{ color: "#5A5A5A", fontSize: 11 }}>
+              {Math.round(activity.elevation)} m D+
+            </Text>
+          </View>
+        )}
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 }}>
+          <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: "#FC4C02" }} />
+          <Text style={{ color: "#FC4C02", fontSize: 9, fontWeight: "900", letterSpacing: 0.4 }}>
+            STRAVA
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function ActivitiesTab({
+  recentSessions,
+  activities,
+  isLoading,
+}: {
+  recentSessions: AthleteRecentSession[];
+  activities: ExternalActivity[];
+  isLoading: boolean;
+}) {
+  const [search, setSearch] = useState("");
+
+  const filteredSessions = useMemo(
+    () =>
+      recentSessions.filter((s) =>
+        s.titre.toLowerCase().includes(search.toLowerCase())
+      ),
+    [recentSessions, search]
+  );
+
+  const filteredActivities = useMemo(
+    () =>
+      activities.filter((a) =>
+        a.name.toLowerCase().includes(search.toLowerCase())
+      ),
+    [activities, search]
+  );
+
+  const hasAny = recentSessions.length > 0 || activities.length > 0;
+
+  return (
+    <ScrollView
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 }}
+    >
+      {/* Search */}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          backgroundColor: "#141414",
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: "#1E1E1E",
+          paddingHorizontal: 12,
+          marginBottom: 16,
+        }}
+      >
+        <Ionicons name="search-outline" size={15} color="#3D3D3D" />
+        <TextInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Rechercher une activité…"
+          placeholderTextColor="#3D3D3D"
+          style={{
+            flex: 1,
+            color: "#FFF",
+            paddingVertical: 11,
+            paddingLeft: 8,
+            fontSize: 14,
+          }}
+        />
+        {search.length > 0 && (
+          <Pressable onPress={() => setSearch("")}>
+            <Ionicons name="close-circle" size={15} color="#3D3D3D" />
+          </Pressable>
+        )}
+      </View>
+
+      {isLoading ? (
+        <View style={{ gap: 12 }}>
+          <Skeleton h={130} r={18} />
+          <Skeleton h={130} r={18} />
+          <Skeleton h={130} r={18} />
+        </View>
+      ) : !hasAny ? (
+        <View style={{ alignItems: "center", paddingTop: 60 }}>
+          <Text style={{ fontSize: 52 }}>🏅</Text>
+          <Text
+            style={{
+              color: "#FFF",
+              fontWeight: "900",
+              fontSize: 18,
+              marginTop: 16,
+              marginBottom: 8,
+            }}
+          >
+            Aucune activité
+          </Text>
+          <Text style={{ color: "#5A5A5A", fontSize: 13, textAlign: "center", lineHeight: 20 }}>
+            Complétez une séance pour voir{"\n"}votre historique ici
+          </Text>
+        </View>
+      ) : (
+        <>
+          {/* Gym sessions */}
+          {filteredSessions.length > 0 && (
+            <>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 7,
+                  marginBottom: 10,
+                }}
+              >
+                <View
+                  style={{ width: 3, height: 14, borderRadius: 2, backgroundColor: ACCENT }}
+                />
+                <Text
+                  style={{
+                    color: "#5A5A5A",
+                    fontSize: 10,
+                    fontWeight: "800",
+                    textTransform: "uppercase",
+                    letterSpacing: 0.8,
+                  }}
+                >
+                  Séances de musculation
+                </Text>
+              </View>
+              {filteredSessions.map((s, i) => (
+                <GymActivityCard key={i} session={s} />
+              ))}
+            </>
+          )}
+
+          {/* Cardio activities */}
+          {filteredActivities.length > 0 && (
+            <>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 7,
+                  marginBottom: 10,
+                  marginTop: filteredSessions.length > 0 ? 8 : 0,
+                }}
+              >
+                <View
+                  style={{ width: 3, height: 14, borderRadius: 2, backgroundColor: "#FC4C02" }}
+                />
+                <Text
+                  style={{
+                    color: "#5A5A5A",
+                    fontSize: 10,
+                    fontWeight: "800",
+                    textTransform: "uppercase",
+                    letterSpacing: 0.8,
+                  }}
+                >
+                  Activités Strava
+                </Text>
+              </View>
+              {filteredActivities.map((a) => (
+                <CardioActivityCard key={a.id} activity={a} />
+              ))}
+            </>
+          )}
+
+          {filteredSessions.length === 0 && filteredActivities.length === 0 && (
+            <View style={{ alignItems: "center", paddingTop: 40 }}>
+              <Text style={{ color: "#5A5A5A", fontSize: 14 }}>
+                Aucun résultat pour « {search} »
+              </Text>
+            </View>
+          )}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// MAIN SCREEN
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export default function AthleteStatsScreen() {
+  const [activeTab, setActiveTab] = useState<Tab>("Progress");
+
+  const {
+    stats,
+    activities,
+    isLoading: statsLoading,
+    refetch: refetchStats,
+  } = useAthleteStats();
+
+  const {
+    stats: dashStats,
+    seances,
+    isLoading: dashLoading,
+    refetch: refetchDash,
+  } = useAthleteDashboard();
+
+  const isLoading = statsLoading || dashLoading;
+
+  const refetch = useCallback(() => {
+    void refetchStats();
+    refetchDash();
+  }, [refetchStats, refetchDash]);
+
+  useFocusEffect(useCallback(() => { refetch(); }, [refetch]));
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#090909" }}>
+      {/* Header */}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: 20,
+          paddingTop: 16,
+          paddingBottom: 6,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <Text
+            style={{
+              color: "#FFF",
+              fontWeight: "900",
+              fontSize: 28,
+              letterSpacing: -1.2,
+              textTransform: "uppercase",
+              fontStyle: "italic",
+            }}
+          >
+            ATHL
+            <Text style={{ color: ACCENT }}>O</Text>
+          </Text>
+          <Text style={{ color: "#5A5A5A", fontSize: 11, marginTop: 1 }}>
+            Vos performances
+          </Text>
+        </View>
+        <Pressable
+          onPress={refetch}
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 11,
+            backgroundColor: "#141414",
+            borderWidth: 1,
+            borderColor: "#1E1E1E",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Ionicons name="refresh-outline" size={16} color="#5A5A5A" />
+        </Pressable>
+      </View>
+
+      {/* Tab bar */}
+      <TopTabBar active={activeTab} onChange={setActiveTab} />
+
+      {/* Content */}
+      {activeTab === "Progress" && (
+        <ProgressTab
+          stats={stats}
+          seances={seances}
+          dashStats={dashStats}
+          isLoading={isLoading}
+        />
+      )}
+      {activeTab === "Workouts" && (
+        <WorkoutsTab seances={seances} isLoading={isLoading} />
+      )}
+      {activeTab === "Activities" && (
+        <ActivitiesTab
+          recentSessions={stats?.recent_sessions ?? []}
+          activities={activities}
+          isLoading={isLoading}
+        />
+      )}
     </SafeAreaView>
   );
 }
