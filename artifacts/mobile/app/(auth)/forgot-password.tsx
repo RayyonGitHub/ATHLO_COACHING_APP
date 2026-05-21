@@ -35,7 +35,7 @@ export default function ForgotPasswordScreen() {
       const res = await fetch(`${BASE_URL}/api/auth/forgot-password/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), platform: "mobile" }),
       });
 
       if (!res.ok) {

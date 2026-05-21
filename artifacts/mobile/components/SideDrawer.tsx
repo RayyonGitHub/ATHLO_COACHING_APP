@@ -34,6 +34,7 @@ interface SideDrawerProps {
   visible: boolean;
   onClose: () => void;
   items: DrawerItem[];
+  bottomItems?: DrawerItem[];
   title?: string;
 }
 
@@ -160,6 +161,7 @@ export function SideDrawer({
   visible,
   onClose,
   items,
+  bottomItems,
   title = "MENU",
 }: SideDrawerProps) {
   const translateX = useRef(new Animated.Value(-DRAWER_W)).current;
@@ -329,6 +331,29 @@ export function SideDrawer({
               ))}
             </ScrollView>
 
+            {/* ── Bottom items (Paramètres, Déconnexion…) ───────────────── */}
+            {bottomItems && bottomItems.length > 0 && (
+              <View>
+                <View
+                  style={{
+                    height: 1,
+                    backgroundColor: "#1A1A1A",
+                    marginHorizontal: 20,
+                    marginBottom: 10,
+                  }}
+                />
+                {bottomItems.map((item, index) => (
+                  <DrawerRow
+                    key={item.route ?? item.label}
+                    item={item}
+                    delay={(items.length + index) * STAGGER_MS}
+                    drawerVisible={visible}
+                    onClose={onClose}
+                  />
+                ))}
+              </View>
+            )}
+
             {/* ── Footer brand mark ────────────────────────────────────── */}
             <View
               style={{
@@ -337,7 +362,7 @@ export function SideDrawer({
                 gap: 6,
                 paddingHorizontal: 20,
                 paddingBottom: 20,
-                paddingTop: 8,
+                paddingTop: 10,
               }}
             >
               <Text

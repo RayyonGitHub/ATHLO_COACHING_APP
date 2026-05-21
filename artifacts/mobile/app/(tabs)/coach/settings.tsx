@@ -1,5 +1,7 @@
-import { router } from "expo-router";
-import React, { useEffect, useState } from "react";
+import * as WebBrowser from "expo-web-browser";
+import * as Linking from "expo-linking";
+import { router, useLocalSearchParams } from "expo-router";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAuth } from "@/context/AuthContext";
 import { updateCoachProfile } from "@/lib/profile-api";
+import { createStripeConnectAccount, createPlatformSubscription, syncStripeConnectStatus } from "@/lib/stripe-api";
 import type { CoachProfile } from "@/lib/types";
 
 function SectionTitle({ children }: { children: string }) {
@@ -99,6 +102,8 @@ function Initials({ prenom, nom }: { prenom: string; nom: string }) {
 
 export default function CoachSettings() {
   const { profile, logout, refreshProfile } = useAuth();
+  const { stripe_connect } = useLocalSearchParams<{ stripe_connect?: string }>();
+  const stripeParamHandled = useRef(false);
   const coach = profile as CoachProfile | null;
 
   const [prenom, setPrenom] = useState("");
@@ -112,6 +117,29 @@ export default function CoachSettings() {
   const [pack, setPack] = useState("");
   const [seance, setSeance] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [isStripeLoading, setIsStripeLoading] = useState(false);
+
+  const isPremium = coach?.platform_plan === "premium";
+  const isStripeComplete = coach?.stripe_onboarding_complete ?? false;
+
+  // Handle deep link return from Stripe flows
+  useEffect(() => {
+    if (!stripe_connect || stripeParamHandled.current) return;
+    stripeParamHandled.current = true;
+    const sync = async () => {
+      if (stripe_connect === "success") {
+        await syncStripeConnectStatus();
+        await refreshProfile();
+        Alert.alert("Stripe connecté !", "Votre compte Stripe est configuré. Vous pouvez maintenant inviter des clients.");
+      } else if (stripe_connect === "subscription_success") {
+        await refreshProfile();
+        Alert.alert("Plan Premium activé !", "Votre abonnement Premium est actif. Profitez de 0% de commission.");
+      } else if (stripe_connect === "refresh") {
+        Alert.alert("Session expirée", "Votre session d'onboarding a expiré. Veuillez relancer la configuration.");
+      }
+    };
+    void sync();
+  }, [stripe_connect, refreshProfile]);
 
   useEffect(() => {
     if (!coach) return;
@@ -131,6 +159,39 @@ export default function CoachSettings() {
     setPack(tarifs.pack != null ? String(tarifs.pack) : "");
     setSeance(tarifs.seance != null ? String(tarifs.seance) : "");
   }, [coach]);
+
+  async function handleStripeSetup() {
+    setIsStripeLoading(true);
+    try {
+      const { checkout_url } = await createStripeConnectAccount();
+      const redirectUrl = Linking.createURL("(tabs)/coach/settings");
+      const result = await WebBrowser.openAuthSessionAsync(checkout_url, redirectUrl);
+      if (result.type === "success" || result.type === "dismiss") {
+        await syncStripeConnectStatus();
+        await refreshProfile();
+      }
+    } catch (err) {
+      Alert.alert("Erreur", (err as { message?: string })?.message ?? "Impossible d'ouvrir Stripe.");
+    } finally {
+      setIsStripeLoading(false);
+    }
+  }
+
+  async function handleSubscription() {
+    setIsStripeLoading(true);
+    try {
+      const { checkout_url } = await createPlatformSubscription();
+      const redirectUrl = Linking.createURL("(tabs)/coach/settings");
+      const result = await WebBrowser.openAuthSessionAsync(checkout_url, redirectUrl);
+      if (result.type === "success" || result.type === "dismiss") {
+        await refreshProfile();
+      }
+    } catch (err) {
+      Alert.alert("Erreur", (err as { message?: string })?.message ?? "Impossible d'ouvrir Stripe.");
+    } finally {
+      setIsStripeLoading(false);
+    }
+  }
 
   async function handleSave() {
     setIsSaving(true);
@@ -222,6 +283,100 @@ export default function CoachSettings() {
               <NumericField label="Abonnement mensuel" value={abonnement} onChange={setAbonnement} suffix="€/mois" />
               <NumericField label="Pack 10 séances" value={pack} onChange={setPack} suffix="€" />
               <NumericField label="Séance unique" value={seance} onChange={setSeance} suffix="€" />
+            </View>
+
+            {/* Stripe & Paiements */}
+            <View className="bg-card rounded-2xl p-4 border border-border mb-4">
+              <SectionTitle>STRIPE & PAIEMENTS</SectionTitle>
+
+              {/* Plan badge */}
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+                <Text style={{ color: "#6B7280", fontSize: 12 }}>Plan actuel</Text>
+                <View
+                  style={{
+                    backgroundColor: isPremium ? "rgba(255,107,0,0.1)" : "#1A1A1A",
+                    borderWidth: 1,
+                    borderColor: isPremium ? "rgba(255,107,0,0.3)" : "#2A2A2A",
+                    borderRadius: 8,
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                  }}
+                >
+                  <Text style={{ color: isPremium ? "#FF6B00" : "#6B7280", fontSize: 11, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.5 }}>
+                    {isPremium ? "PREMIUM" : "GRATUIT"}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Stripe account status */}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isStripeComplete ? "#22C55E" : "#F59E0B" }} />
+                <Text style={{ color: "#9CA3AF", fontSize: 12, flex: 1 }}>
+                  {isStripeComplete ? "Compte Stripe connecté" : "Compte Stripe non configuré"}
+                </Text>
+              </View>
+
+              {!isPremium && isStripeComplete && (
+                <View
+                  style={{
+                    backgroundColor: "rgba(255,107,0,0.06)",
+                    borderWidth: 1,
+                    borderColor: "rgba(255,107,0,0.2)",
+                    borderRadius: 10,
+                    padding: 10,
+                    marginBottom: 12,
+                  }}
+                >
+                  <Text style={{ color: "#FF6B00", fontSize: 11, fontWeight: "700" }}>
+                    Plan Gratuit — 10% de commission sur chaque paiement
+                  </Text>
+                  <Text style={{ color: "#9CA3AF", fontSize: 11, marginTop: 3 }}>
+                    Passez à Premium à 29€/mois pour 0% de commission
+                  </Text>
+                </View>
+              )}
+
+              {!isStripeComplete ? (
+                <Pressable
+                  onPress={handleStripeSetup}
+                  disabled={isStripeLoading}
+                  style={{
+                    backgroundColor: isStripeLoading ? "rgba(255,107,0,0.4)" : "#FF6B00",
+                    borderRadius: 12,
+                    paddingVertical: 14,
+                    alignItems: "center",
+                  }}
+                >
+                  {isStripeLoading ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : (
+                    <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 13, textTransform: "uppercase", letterSpacing: 0.5, fontStyle: "italic" }}>
+                      Configurer Stripe
+                    </Text>
+                  )}
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={handleSubscription}
+                  disabled={isStripeLoading}
+                  style={{
+                    backgroundColor: isStripeLoading ? "#1A1A1A" : isPremium ? "#1A1A1A" : "rgba(255,107,0,0.1)",
+                    borderWidth: 1,
+                    borderColor: isPremium ? "#2A2A2A" : "rgba(255,107,0,0.3)",
+                    borderRadius: 12,
+                    paddingVertical: 14,
+                    alignItems: "center",
+                  }}
+                >
+                  {isStripeLoading ? (
+                    <ActivityIndicator color="#FF6B00" size="small" />
+                  ) : (
+                    <Text style={{ color: isPremium ? "#9CA3AF" : "#FF6B00", fontWeight: "700", fontSize: 13 }}>
+                      {isPremium ? "Gérer mon abonnement" : "Passer Premium — 29€/mois"}
+                    </Text>
+                  )}
+                </Pressable>
+              )}
             </View>
 
             {/* Compte */}

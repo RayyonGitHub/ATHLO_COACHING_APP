@@ -609,6 +609,45 @@ export default function CoachDashboard() {
             </View>
           </View>
 
+          {/* ─── Stripe setup banner ─────────────────────────────────── */}
+          {!isProfileIncomplete && coach && !coach.stripe_onboarding_complete ? (
+            <Pressable
+              onPress={() => router.push("/(tabs)/coach/settings")}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                backgroundColor: "rgba(245,158,11,0.08)",
+                borderWidth: 1,
+                borderColor: "rgba(245,158,11,0.22)",
+                borderRadius: 20,
+                paddingHorizontal: spacing.lg,
+                paddingVertical: spacing.md,
+                marginBottom: spacing.xl,
+                gap: spacing.md,
+              }}
+            >
+              <Ionicons name="card-outline" size={18} color="#F59E0B" />
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{
+                    color: "#F59E0B",
+                    fontWeight: "900",
+                    fontSize: 13,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.3,
+                    fontStyle: "italic",
+                  }}
+                >
+                  CONFIGUREZ STRIPE
+                </Text>
+                <Text style={{ color: "rgba(245,158,11,0.65)", fontSize: 12, marginTop: 2 }}>
+                  Connectez votre compte pour accepter les paiements et inviter des clients
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color="#F59E0B" />
+            </Pressable>
+          ) : null}
+
           {/* ─── Profile incomplete banner ────────────────────────────── */}
           {isProfileIncomplete ? (
             <Pressable

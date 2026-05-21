@@ -103,6 +103,9 @@ function AthleteTabsWithDrawer() {
       route: "/(tabs)/athlete/shop",
       color: "#F59E0B",
     },
+  ];
+
+  const ATHLETE_BOTTOM_ITEMS: DrawerItem[] = [
     {
       icon: "settings-outline",
       label: "Paramètres",
@@ -214,6 +217,7 @@ function AthleteTabsWithDrawer() {
         visible={isOpen}
         onClose={closeDrawer}
         items={ATHLETE_DRAWER_ITEMS}
+        bottomItems={ATHLETE_BOTTOM_ITEMS}
         title="EXPLORER"
       />
     </View>

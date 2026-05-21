@@ -25,6 +25,9 @@ export interface CoachProfile {
   ville: string;
   specialites_tags: string[];
   offres_tarifs: OffresTarifs;
+  platform_plan: "free" | "premium";
+  stripe_account_id: string | null;
+  stripe_onboarding_complete: boolean;
 }
 
 // --- Athlete ---

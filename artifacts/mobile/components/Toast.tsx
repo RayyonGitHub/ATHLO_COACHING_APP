@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, Text, View } from "react-native";
+import { Animated, Pressable, Text } from "react-native";
 
 interface ToastProps {
   isOpen: boolean;
@@ -12,57 +12,44 @@ const DURATION = 3500;
 
 export function Toast({ isOpen, onClose, message, type }: ToastProps) {
   const translateY = useRef(new Animated.Value(120)).current;
-  const progress = useRef(new Animated.Value(1)).current;
-  const [containerWidth, setContainerWidth] = useState(0);
-  const animRef = useRef<Animated.CompositeAnimation | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [visible, setVisible] = useState(false);
 
-  const color = type === "success" ? "#22C55E" : "#EF4444";
   const bgColor = type === "success" ? "#052E16" : "#450A0A";
   const borderColor = type === "success" ? "#166534" : "#7F1D1D";
 
   useEffect(() => {
     if (isOpen) {
-      if (animRef.current) animRef.current.stop();
-      progress.setValue(1);
-
+      setVisible(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      translateY.setValue(120);
       Animated.timing(translateY, {
         toValue: 0,
         duration: 300,
         useNativeDriver: true,
-      }).start(() => {
-        animRef.current = Animated.timing(progress, {
-          toValue: 0,
-          duration: DURATION,
-          useNativeDriver: false,
+      }).start();
+      timerRef.current = setTimeout(() => {
+        Animated.timing(translateY, {
+          toValue: 120,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => {
+          setVisible(false);
+          onClose();
         });
-        animRef.current.start(({ finished }) => {
-          if (finished) {
-            Animated.timing(translateY, {
-              toValue: 120,
-              duration: 200,
-              useNativeDriver: true,
-            }).start(() => onClose());
-          }
-        });
-      });
+      }, DURATION);
     } else {
-      if (animRef.current) {
-        animRef.current.stop();
-        animRef.current = null;
-      }
+      if (timerRef.current) clearTimeout(timerRef.current);
       Animated.timing(translateY, {
         toValue: 120,
         duration: 200,
         useNativeDriver: true,
-      }).start();
+      }).start(() => setVisible(false));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
-  const progressWidth = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, containerWidth],
-  });
+  if (!visible) return null;
 
   return (
     <Animated.View
@@ -74,7 +61,6 @@ export function Toast({ isOpen, onClose, message, type }: ToastProps) {
         zIndex: 9999,
         transform: [{ translateY }],
       }}
-      pointerEvents={isOpen ? "auto" : "none"}
     >
       <Pressable
         onPress={onClose}
@@ -83,22 +69,13 @@ export function Toast({ isOpen, onClose, message, type }: ToastProps) {
           borderRadius: 12,
           borderWidth: 1,
           borderColor,
-          overflow: "hidden",
+          paddingHorizontal: 16,
+          paddingVertical: 12,
         }}
       >
-        <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-          <Text style={{ color: "#fff", fontWeight: "600", fontSize: 14 }}>
-            {message}
-          </Text>
-        </View>
-        <View
-          onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
-          style={{ height: 3, backgroundColor: "#1a1a1a" }}
-        >
-          <Animated.View
-            style={{ height: 3, backgroundColor: color, width: progressWidth }}
-          />
-        </View>
+        <Text style={{ color: "#fff", fontWeight: "600", fontSize: 14 }}>
+          {message}
+        </Text>
       </Pressable>
     </Animated.View>
   );

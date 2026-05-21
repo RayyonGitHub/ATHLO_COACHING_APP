@@ -267,7 +267,9 @@ function ClientCard({ client, index }: { client: Client; index: number }) {
 export default function ClientsScreen() {
   const { clients, isLoading, error, refetch } = useClients();
   const { profile } = useAuth();
-  const tarifs = (profile as CoachProfile | null)?.offres_tarifs ?? {};
+  const coach = profile as CoachProfile | null;
+  const tarifs = coach?.offres_tarifs ?? {};
+  const isStripeReady = coach?.stripe_onboarding_complete ?? false;
   const [search, setSearch] = useState("");
 
   // Form state
@@ -456,6 +458,34 @@ export default function ClientsScreen() {
         </View>
       </View>
 
+      {/* ─── Stripe banner ───────────────────────────────────────────────── */}
+      {!isStripeReady && (
+        <Pressable
+          onPress={() => router.push("/(tabs)/coach/settings")}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            backgroundColor: "rgba(245,158,11,0.08)",
+            borderTopWidth: 1,
+            borderBottomWidth: 1,
+            borderColor: "rgba(245,158,11,0.2)",
+            paddingHorizontal: 24,
+            paddingVertical: 12,
+            gap: 10,
+          }}
+        >
+          <Ionicons name="card-outline" size={18} color="#F59E0B" />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: "#F59E0B", fontWeight: "700", fontSize: 12, textTransform: "uppercase", letterSpacing: 0.3 }}>
+              Stripe non configuré
+            </Text>
+            <Text style={{ color: "#9CA3AF", fontSize: 11, marginTop: 2 }}>
+              Configurez votre compte Stripe pour inviter des clients →
+            </Text>
+          </View>
+        </Pressable>
+      )}
+
       {/* ─── Content ─────────────────────────────────────────────────────── */}
       {error ? (
         <View
@@ -586,7 +616,7 @@ export default function ClientsScreen() {
 
       {/* ─── FAB ─────────────────────────────────────────────────────────── */}
       <Pressable
-        onPress={openSheet}
+        onPress={isStripeReady ? openSheet : () => router.push("/(tabs)/coach/settings")}
         hitSlop={8}
         style={{
           position: "absolute",
@@ -595,17 +625,19 @@ export default function ClientsScreen() {
           width: 52,
           height: 52,
           borderRadius: 16,
-          backgroundColor: ACCENT,
+          backgroundColor: isStripeReady ? ACCENT : "#2A2A2A",
           alignItems: "center",
           justifyContent: "center",
-          shadowColor: ACCENT,
+          shadowColor: isStripeReady ? ACCENT : "transparent",
           shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: 0.5,
+          shadowOpacity: isStripeReady ? 0.5 : 0,
           shadowRadius: 18,
-          elevation: 12,
+          elevation: isStripeReady ? 12 : 0,
+          borderWidth: isStripeReady ? 0 : 1,
+          borderColor: "#3A3A3A",
         }}
       >
-        <Ionicons name="person-add-outline" size={22} color="#FFFFFF" />
+        <Ionicons name={isStripeReady ? "person-add-outline" : "lock-closed-outline"} size={22} color={isStripeReady ? "#FFFFFF" : "#6B7280"} />
       </Pressable>
 
       {/* ─── Toast ───────────────────────────────────────────────────────── */}

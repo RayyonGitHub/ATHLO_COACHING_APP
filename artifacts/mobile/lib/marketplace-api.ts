@@ -67,7 +67,7 @@ export function activateAthlete(
 ): Promise<ActivateAthleteResult> {
   return api.post<ActivateAthleteResult>(
     "/api/prospects/checkout/activate-athlete/",
-    payload,
+    { ...payload, platform: "mobile" },
   );
 }
 
@@ -134,6 +134,6 @@ export function setInvitationPassword(
 ): Promise<SetInvitationPasswordResult> {
   return api.post<SetInvitationPasswordResult>(
     "/api/prospects/invitations/set-password/",
-    payload,
+    { ...payload, platform: "mobile" },
   );
 }

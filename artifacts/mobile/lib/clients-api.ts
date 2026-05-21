@@ -10,7 +10,7 @@ export function fetchClientDetail(id: number): Promise<ClientDetail> {
 }
 
 export function createClient(data: CreateClientPayload): Promise<Client> {
-  return api.post<Client>("/api/clients/", data);
+  return api.post<Client>("/api/clients/", { ...data, platform: "mobile" });
 }
 
 export function fetchClientSeances(clientId: number): Promise<SeanceDetail[]> {

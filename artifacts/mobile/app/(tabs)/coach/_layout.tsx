@@ -106,6 +106,9 @@ function CoachTabsWithDrawer() {
       route: "/(tabs)/coach/shop",
       color: "#F59E0B",
     },
+  ];
+
+  const COACH_BOTTOM_ITEMS: DrawerItem[] = [
     {
       icon: "settings-outline",
       label: "Paramètres",
@@ -217,6 +220,7 @@ function CoachTabsWithDrawer() {
         visible={isOpen}
         onClose={closeDrawer}
         items={COACH_DRAWER_ITEMS}
+        bottomItems={COACH_BOTTOM_ITEMS}
         title="EXPLORER"
       />
     </View>

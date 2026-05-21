@@ -101,7 +101,6 @@ function SeanceRow({
     <Pressable
       onPress={onPress}
       className="flex-row items-center bg-card border border-border rounded-2xl px-4 py-3 mb-2"
-      style={{ borderLeftWidth: 3, borderLeftColor: color }}
     >
       <View className="flex-1">
         <Text className="text-white font-semibold text-sm">{seance.titre}</Text>
