@@ -2,6 +2,7 @@ import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetFlatList,
   BottomSheetScrollView,
+  BottomSheetTextInput,
 } from "@gorhom/bottom-sheet";
 import DateTimePicker, {
   DateTimePickerEvent,
@@ -296,7 +297,7 @@ export default function ProgrammeDetailScreen() {
   const createSheetRef = useRef<BottomSheet>(null);
   const inscriptionSheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ["55%", "75%"], []);
-  const createSnapPoints = useMemo(() => ["40%"], []);
+  const createSnapPoints = useMemo(() => ["50%", "70%"], []);
   const inscriptionSnapPoints = useMemo(() => ["60%", "90%"], []);
 
   const load = useCallback(async () => {
@@ -534,8 +535,9 @@ export default function ProgrammeDetailScreen() {
         backdropComponent={renderBackdrop}
         backgroundStyle={{ backgroundColor: "#1E1E1E" }}
         handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
-        keyboardBehavior="interactive"
+        keyboardBehavior="extend"
         keyboardBlurBehavior="restore"
+        android_keyboardInputMode="adjustResize"
       >
         <BottomSheetScrollView
           contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}
@@ -552,7 +554,7 @@ export default function ProgrammeDetailScreen() {
 
           <View className="mb-5">
             <Text className="text-gray-400 text-xs mb-1.5">Titre *</Text>
-            <TextInput
+            <BottomSheetTextInput
               value={newSeanceTitre}
               onChangeText={setNewSeanceTitre}
               placeholder="ex: Séance Push J1"
