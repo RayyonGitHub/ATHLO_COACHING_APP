@@ -1,4 +1,4 @@
-export type Role = "coach" | "athlete" | "prospect";
+export type Role = "coach" | "athlete" | "prospect" | "responsable";
 
 export interface AuthUser {
   id: number;
@@ -79,7 +79,18 @@ export interface ProspectProfile {
   role: "prospect";
 }
 
-export type AnyProfile = CoachProfile | AthleteProfile | ProspectProfile;
+// --- Responsable de Salle ---
+
+export interface ResponsableProfile {
+  id: number;
+  email: string;
+  prenom: string;
+  nom: string;
+  role: "responsable";
+  salle_nom: string;
+}
+
+export type AnyProfile = CoachProfile | AthleteProfile | ProspectProfile | ResponsableProfile;
 
 // --- Niveau activité labels ---
 

@@ -13,6 +13,7 @@ import {
   fetchCoachProfile,
   fetchAthleteProfile,
   fetchProspectProfile,
+  fetchResponsableProfile,
 } from "@/lib/profile-api";
 import type {
   AnyProfile,
@@ -55,6 +56,8 @@ async function loadProfileForRole(role: Role): Promise<AnyProfile | null> {
         return await fetchAthleteProfile();
       case "prospect":
         return await fetchProspectProfile();
+      case "responsable":
+        return await fetchResponsableProfile();
     }
   } catch {
     return null;
@@ -71,6 +74,9 @@ function redirectByRole(role: Role) {
       break;
     case "prospect":
       router.replace("/(tabs)/prospect");
+      break;
+    case "responsable":
+      router.replace("/(tabs)/responsable");
       break;
   }
 }

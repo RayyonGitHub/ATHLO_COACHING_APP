@@ -3,6 +3,7 @@ import type {
   CoachProfile,
   AthleteProfile,
   ProspectProfile,
+  ResponsableProfile,
   IntegrationStatus,
 } from "@/lib/types";
 
@@ -16,6 +17,25 @@ export async function fetchAthleteProfile(): Promise<AthleteProfile> {
 
 export async function fetchProspectProfile(): Promise<ProspectProfile> {
   return api.get<ProspectProfile>("/api/prospect/me/");
+}
+
+export async function fetchResponsableProfile(): Promise<ResponsableProfile> {
+  const raw = await api.get<{
+    id: number;
+    first_name: string;
+    last_name: string;
+    email: string;
+    telephone: string;
+    salle_nom: string;
+  }>("/api/responsable/me/");
+  return {
+    id: raw.id,
+    email: raw.email,
+    prenom: raw.first_name,
+    nom: raw.last_name,
+    role: "responsable",
+    salle_nom: raw.salle_nom,
+  };
 }
 
 export async function updateCoachProfile(
