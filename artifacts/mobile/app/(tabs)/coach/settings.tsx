@@ -1,7 +1,7 @@
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -15,7 +15,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/context/AuthContext";
+import { useCoachSalles } from "@/hooks/useCoachSalles";
 import { updateCoachProfile } from "@/lib/profile-api";
 import { createStripeConnectAccount, createPlatformSubscription, syncStripeConnectStatus } from "@/lib/stripe-api";
 import type { CoachProfile } from "@/lib/types";
@@ -116,11 +122,28 @@ export default function CoachSettings() {
   const [abonnement, setAbonnement] = useState("");
   const [pack, setPack] = useState("");
   const [seance, setSeance] = useState("");
+  const [villeSearch, setVilleSearch] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isStripeLoading, setIsStripeLoading] = useState(false);
+  const {
+    selectedSalleIds,
+    sallesDisponibles,
+    villeCoach,
+    isLoading: isLoadingSalles,
+    isSaving: isSavingSalles,
+    error: sallesError,
+    toggleSalle,
+    save: saveSalles,
+    refetch: refetchSalles,
+  } = useCoachSalles(villeSearch);
 
   const isPremium = coach?.platform_plan === "premium";
   const isStripeComplete = coach?.stripe_onboarding_complete ?? false;
+
+  const selectedSalles = useMemo(
+    () => sallesDisponibles.filter((s) => selectedSalleIds.includes(s.id)),
+    [sallesDisponibles, selectedSalleIds]
+  );
 
   // Handle deep link return from Stripe flows
   useEffect(() => {
@@ -158,7 +181,18 @@ export default function CoachSettings() {
     setAbonnement(tarifs.abonnement != null ? String(tarifs.abonnement) : "");
     setPack(tarifs.pack != null ? String(tarifs.pack) : "");
     setSeance(tarifs.seance != null ? String(tarifs.seance) : "");
+    setVilleSearch(coach.ville ?? "");
   }, [coach]);
+
+  async function handleSaveSalles() {
+    try {
+      await saveSalles();
+      await refreshProfile();
+      Alert.alert("Succès", "Salles affiliées mises à jour.");
+    } catch {
+      Alert.alert("Erreur", "Impossible d'enregistrer les salles affiliées.");
+    }
+  }
 
   async function handleStripeSetup() {
     setIsStripeLoading(true);
@@ -284,6 +318,99 @@ export default function CoachSettings() {
               <NumericField label="Pack 10 séances" value={pack} onChange={setPack} suffix="€" />
               <NumericField label="Séance unique" value={seance} onChange={setSeance} suffix="€" />
             </View>
+
+            {/* Salles affiliées */}
+            <Card style={{ marginBottom: 16 }}>
+              <SectionTitle>SALLES AFFILIÉES</SectionTitle>
+
+              {!villeCoach ? (
+                <Input
+                  label="Filtrer par ville"
+                  value={villeSearch}
+                  onChangeText={setVilleSearch}
+                  placeholder="Ex: Amiens"
+                  autoCapitalize="words"
+                  containerStyle={{ marginBottom: 10 }}
+                />
+              ) : (
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10, gap: 8 }}>
+                  <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Ville coach:</Text>
+                  <Badge label={villeCoach} variant="accent" size="sm" />
+                </View>
+              )}
+
+              {selectedSalles.length > 0 ? (
+                <View style={{ marginBottom: 10 }}>
+                  <Text style={{ color: "#9CA3AF", fontSize: 12, marginBottom: 6 }}>
+                    Salles sélectionnées ({selectedSalles.length})
+                  </Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    {selectedSalles.map((salle) => (
+                      <Badge key={`selected-${salle.id}`} label={salle.nom} variant="accent" size="sm" />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              {isLoadingSalles ? (
+                <View style={{ paddingVertical: 20, alignItems: "center" }}>
+                  <ActivityIndicator color="#FF6B00" />
+                </View>
+              ) : sallesDisponibles.length === 0 ? (
+                <EmptyState
+                  icon="business-outline"
+                  title="Aucune salle disponible"
+                  subtitle="Aucune salle trouvée pour la ville sélectionnée."
+                  ctaLabel="Recharger"
+                  onCta={() => void refetchSalles(villeSearch)}
+                />
+              ) : (
+                <View style={{ gap: 8 }}>
+                  {sallesDisponibles.map((salle) => {
+                    const selected = selectedSalleIds.includes(salle.id);
+                    return (
+                      <Card
+                        key={salle.id}
+                        variant={selected ? "highlighted" : "default"}
+                        onPress={() => toggleSalle(salle.id)}
+                        style={{
+                          padding: 12,
+                          borderRadius: 12,
+                          backgroundColor: selected ? "rgba(255,107,0,0.08)" : "#111318",
+                        }}
+                      >
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 14 }}>{salle.nom}</Text>
+                            <Text style={{ color: "#9CA3AF", fontSize: 12, marginTop: 2 }}>{salle.adresse}</Text>
+                            <Text style={{ color: "#6B7280", fontSize: 11, marginTop: 2 }}>{salle.ville}</Text>
+                          </View>
+                          <Badge
+                            label={selected ? "sélectionnée" : "non sélectionnée"}
+                            variant={selected ? "success" : "default"}
+                            size="sm"
+                          />
+                        </View>
+                      </Card>
+                    );
+                  })}
+                </View>
+              )}
+
+              {sallesError ? (
+                <Text style={{ color: "#F87171", marginTop: 10, fontSize: 12 }}>{sallesError}</Text>
+              ) : null}
+
+              <View style={{ marginTop: 12 }}>
+                <Button
+                  label={isSavingSalles ? "ENREGISTREMENT..." : "ENREGISTRER LES SALLES"}
+                  onPress={() => void handleSaveSalles()}
+                  loading={isSavingSalles}
+                  disabled={isLoadingSalles}
+                  fullWidth
+                />
+              </View>
+            </Card>
 
             {/* Stripe & Paiements */}
             <View className="bg-card rounded-2xl p-4 border border-border mb-4">

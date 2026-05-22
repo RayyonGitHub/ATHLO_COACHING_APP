@@ -5,6 +5,7 @@ import type {
   ProspectProfile,
   ResponsableProfile,
   IntegrationStatus,
+  Salle,
 } from "@/lib/types";
 
 export async function fetchCoachProfile(): Promise<CoachProfile> {
@@ -42,6 +43,15 @@ export async function updateCoachProfile(
   data: Partial<CoachProfile>
 ): Promise<CoachProfile> {
   return api.patch<CoachProfile>("/api/coach/me/", data);
+}
+
+export async function fetchCoachAvailableSalles(ville?: string): Promise<Salle[]> {
+  const query = ville?.trim() ? `?ville=${encodeURIComponent(ville.trim())}` : "";
+  return api.get<Salle[]>(`/api/coach/salles-disponibles/${query}`);
+}
+
+export async function updateCoachSalles(salles: number[]): Promise<CoachProfile> {
+  return api.patch<CoachProfile>("/api/coach/me/", { salles });
 }
 
 export async function updateAthleteProfile(
