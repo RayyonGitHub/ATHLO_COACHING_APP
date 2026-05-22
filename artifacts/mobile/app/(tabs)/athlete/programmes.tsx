@@ -184,9 +184,10 @@ export default function AthleteProgrammes() {
         setProgrammes([]);
         return;
       }
-      // Fetch detail for the most recent programme to get embedded séances
-      const mostRecent = progs[progs.length - 1]!;
-      const detail = await fetchProgrammeDetail(mostRecent.id);
+      // Sort descending by id to reliably pick the most recently created programme
+      // regardless of the order the API returns them in
+      const sorted = [...progs].sort((a, b) => b.id - a.id);
+      const detail = await fetchProgrammeDetail(sorted[0]!.id);
       setProgrammes([detail]);
     } catch (err) {
       setError((err as { message?: string })?.message ?? "Erreur de chargement");
