@@ -3,7 +3,9 @@ import type {
   CoachProfile,
   AthleteProfile,
   ProspectProfile,
+  ResponsableProfile,
   IntegrationStatus,
+  Salle,
 } from "@/lib/types";
 
 export async function fetchCoachProfile(): Promise<CoachProfile> {
@@ -18,10 +20,38 @@ export async function fetchProspectProfile(): Promise<ProspectProfile> {
   return api.get<ProspectProfile>("/api/prospect/me/");
 }
 
+export async function fetchResponsableProfile(): Promise<ResponsableProfile> {
+  const raw = await api.get<{
+    id: number;
+    first_name: string;
+    last_name: string;
+    email: string;
+    telephone: string;
+    salle_nom: string;
+  }>("/api/responsable/me/");
+  return {
+    id: raw.id,
+    email: raw.email,
+    prenom: raw.first_name,
+    nom: raw.last_name,
+    role: "responsable",
+    salle_nom: raw.salle_nom,
+  };
+}
+
 export async function updateCoachProfile(
   data: Partial<CoachProfile>
 ): Promise<CoachProfile> {
   return api.patch<CoachProfile>("/api/coach/me/", data);
+}
+
+export async function fetchCoachAvailableSalles(ville?: string): Promise<Salle[]> {
+  const query = ville?.trim() ? `?ville=${encodeURIComponent(ville.trim())}` : "";
+  return api.get<Salle[]>(`/api/coach/salles-disponibles/${query}`);
+}
+
+export async function updateCoachSalles(salles: number[]): Promise<CoachProfile> {
+  return api.patch<CoachProfile>("/api/coach/me/", { salles });
 }
 
 export async function updateAthleteProfile(

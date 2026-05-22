@@ -1,4 +1,4 @@
-export type Role = "coach" | "athlete" | "prospect";
+export type Role = "coach" | "athlete" | "prospect" | "responsable";
 
 export interface AuthUser {
   id: number;
@@ -15,6 +15,13 @@ export interface OffresTarifs {
   seance?: number;
 }
 
+export interface Salle {
+  id: number;
+  nom: string;
+  adresse: string;
+  ville: string;
+}
+
 export interface CoachProfile {
   id: number;
   prenom: string;
@@ -25,6 +32,7 @@ export interface CoachProfile {
   ville: string;
   specialites_tags: string[];
   offres_tarifs: OffresTarifs;
+  salles: number[];
   platform_plan: "free" | "premium";
   stripe_account_id: string | null;
   stripe_onboarding_complete: boolean;
@@ -79,7 +87,18 @@ export interface ProspectProfile {
   role: "prospect";
 }
 
-export type AnyProfile = CoachProfile | AthleteProfile | ProspectProfile;
+// --- Responsable de Salle ---
+
+export interface ResponsableProfile {
+  id: number;
+  email: string;
+  prenom: string;
+  nom: string;
+  role: "responsable";
+  salle_nom: string;
+}
+
+export type AnyProfile = CoachProfile | AthleteProfile | ProspectProfile | ResponsableProfile;
 
 // --- Niveau activité labels ---
 

@@ -70,9 +70,41 @@ export default function RegisterScreen() {
   const [prixSeance, setPrixSeance] = useState("");
   const [prixPack, setPrixPack] = useState("");
   const [prixAbonnement, setPrixAbonnement] = useState("");
+  const [sallesDisponibles, setSallesDisponibles] = useState<Array<{ id: number; nom: string; adresse: string; ville: string }>>([]);
+  const [selectedSalles, setSelectedSalles] = useState<number[]>([]);
+  const [isLoadingSalles, setIsLoadingSalles] = useState(false);
+  const [sallesError, setSallesError] = useState<string | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
+
+  async function fetchSallesDisponibles() {
+    setIsLoadingSalles(true);
+    setSallesError(null);
+    try {
+      const res = await fetch(`${BASE_URL}/api/prospects/salles/`);
+      if (!res.ok) throw new Error("Impossible de charger les salles.");
+      const data = (await res.json()) as Array<{ id: number; nom: string; adresse: string; ville: string }>;
+      setSallesDisponibles(data ?? []);
+    } catch {
+      setSallesError("Impossible de charger les salles disponibles.");
+      setSallesDisponibles([]);
+    } finally {
+      setIsLoadingSalles(false);
+    }
+  }
+
+  function toggleSalle(id: number) {
+    setSelectedSalles((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
+  }
+
+  useEffect(() => {
+    if (step !== 2 || role !== "coach") return;
+    if (sallesDisponibles.length > 0 || isLoadingSalles) return;
+    void fetchSallesDisponibles();
+  }, [step, role, sallesDisponibles.length, isLoadingSalles]);
 
   // ---------------------------------------------------------------------------
   // Step 1 validation → next
@@ -103,8 +135,6 @@ export default function RegisterScreen() {
     setError(null);
     setIsLoading(true);
 
-    const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
-
     const offres_tarifs: Record<string, number> = {};
     if (prixSeance) offres_tarifs.seance = parseFloat(prixSeance);
     if (prixPack) offres_tarifs.pack = parseFloat(prixPack);
@@ -124,6 +154,7 @@ export default function RegisterScreen() {
             ville: ville.trim(),
             specialites_tags: selectedTags,
             offres_tarifs,
+            salles: selectedSalles,
           }),
         }),
       });
@@ -332,6 +363,82 @@ export default function RegisterScreen() {
                 <View style={{ marginBottom: 20 }}>
                   <FieldLabel label="Ville" />
                   <TextInput value={ville} onChangeText={setVille} placeholder="Ex : Paris, Lyon, Marseille…" placeholderTextColor="#4B5563" style={fieldStyle} autoCapitalize="words" />
+                </View>
+
+                {/* Salles partenaires */}
+                <View style={{ marginBottom: 20 }}>
+                  <FieldLabel label="Salles partenaires (optionnel)" />
+
+                  {ville.trim().length === 0 ? (
+                    <View style={{ backgroundColor: "rgba(255,107,0,0.10)", borderWidth: 1, borderColor: "rgba(255,107,0,0.30)", borderRadius: 12, padding: 12 }}>
+                      <Text style={{ color: "#FB923C", fontSize: 12 }}>
+                        Sélectionnez d'abord votre ville pour voir les salles disponibles.
+                      </Text>
+                    </View>
+                  ) : isLoadingSalles ? (
+                    <View style={{ alignItems: "center", paddingVertical: 14 }}>
+                      <ActivityIndicator color="#FF6B00" />
+                    </View>
+                  ) : (
+                    (() => {
+                      const sallesVille = sallesDisponibles.filter(
+                        (s) => s.ville.toLowerCase() === ville.trim().toLowerCase()
+                      );
+
+                      if (sallesVille.length === 0) {
+                        return (
+                          <View style={{ backgroundColor: "#1A1A1A", borderWidth: 1, borderColor: "#2D2D2D", borderRadius: 12, padding: 12 }}>
+                            <Text style={{ color: "#6B7280", fontSize: 12 }}>
+                              Aucune salle partenaire trouvée à {ville.trim()}.
+                            </Text>
+                          </View>
+                        );
+                      }
+
+                      return (
+                        <View style={{ gap: 8 }}>
+                          {sallesVille.map((salle) => {
+                            const active = selectedSalles.includes(salle.id);
+                            return (
+                              <Pressable
+                                key={salle.id}
+                                onPress={() => toggleSalle(salle.id)}
+                                style={{
+                                  borderRadius: 12,
+                                  padding: 12,
+                                  borderWidth: 1,
+                                  borderColor: active ? "#FF6B00" : "#2D2D2D",
+                                  backgroundColor: active ? "rgba(255,107,0,0.10)" : "#1A1A1A",
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  gap: 10,
+                                }}
+                              >
+                                <View style={{ flex: 1 }}>
+                                  <Text style={{ color: active ? "#FFFFFF" : "#D1D5DB", fontWeight: "700", fontSize: 13 }}>
+                                    {salle.nom}
+                                  </Text>
+                                  <Text style={{ color: "#6B7280", fontSize: 11, marginTop: 2 }}>
+                                    {salle.adresse}
+                                  </Text>
+                                </View>
+                                <Ionicons
+                                  name={active ? "checkmark-circle" : "ellipse-outline"}
+                                  size={18}
+                                  color={active ? "#FF6B00" : "#6B7280"}
+                                />
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      );
+                    })()
+                  )}
+
+                  {sallesError ? (
+                    <Text style={{ color: "#FCA5A5", fontSize: 12, marginTop: 8 }}>{sallesError}</Text>
+                  ) : null}
                 </View>
 
                 {/* Tags spécialités */}

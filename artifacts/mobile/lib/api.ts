@@ -87,7 +87,7 @@ async function refreshAccessToken(): Promise<string | null> {
 
 // --- Core fetch wrapper ---
 
-async function apiFetch<T>(
+export async function apiFetch<T>(
   path: string,
   options: RequestOptions = {},
   retry = true
