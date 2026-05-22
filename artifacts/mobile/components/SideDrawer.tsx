@@ -11,7 +11,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -164,6 +164,7 @@ export function SideDrawer({
   bottomItems,
   title = "MENU",
 }: SideDrawerProps) {
+  const insets = useSafeAreaInsets();
   const translateX = useRef(new Animated.Value(-DRAWER_W)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const [modalVisible, setModalVisible] = useState(false);
@@ -235,7 +236,7 @@ export function SideDrawer({
             transform: [{ translateX }],
           }}
         >
-          <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
+          <View style={{ flex: 1, paddingTop: insets.top, paddingBottom: insets.bottom }}>
 
             {/* ── Header ───────────────────────────────────────────────── */}
             <View
@@ -391,7 +392,7 @@ export function SideDrawer({
               </Text>
             </View>
 
-          </SafeAreaView>
+          </View>
         </Animated.View>
       </View>
     </Modal>

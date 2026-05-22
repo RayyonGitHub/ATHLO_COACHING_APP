@@ -161,102 +161,87 @@ function ClientCard({ client, index }: { client: Client; index: number }) {
         </View>
 
         {/* Info */}
-        <View style={{ flex: 1, gap: 3 }}>
-          <Text
-            style={{
-              color: "#FFFFFF",
-              fontWeight: "800",
-              fontSize: 14,
-              letterSpacing: -0.2,
-            }}
-          >
-            {client.prenom} {client.nom}
-          </Text>
-          <Text
-            style={{ color: "#6B7280", fontSize: 12 }}
-            numberOfLines={1}
-          >
-            {client.email}
-          </Text>
-          {offerKey ? (
-            <View
+        <View style={{ flex: 1, gap: 5 }}>
+          {/* Ligne 1 : nom + flèche (ou badge "en attente") inline */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Text
+              numberOfLines={1}
               style={{
-                alignSelf: "flex-start",
-                backgroundColor: offerColor + "15",
-                borderWidth: 1,
-                borderColor: offerColor + "35",
-                borderRadius: 6,
-                paddingHorizontal: 8,
-                paddingVertical: 2,
-                marginTop: 3,
+                flex: 1,
+                color: "#FFFFFF",
+                fontWeight: "800",
+                fontSize: 14,
+                letterSpacing: -0.2,
               }}
             >
-              <Text
+              {client.prenom} {client.nom}
+            </Text>
+            {isPending ? (
+              <View
                 style={{
-                  color: offerColor,
-                  fontSize: 10,
-                  fontWeight: "700",
-                  textTransform: "uppercase",
-                  letterSpacing: 0.5,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  backgroundColor: "rgba(251,191,36,0.12)",
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: "rgba(251,191,36,0.3)",
+                  paddingHorizontal: 7,
+                  paddingVertical: 3,
+                  gap: 4,
                 }}
               >
-                {offerKey}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+                <Ionicons name="time-outline" size={11} color="#FBBF24" />
+                <Text
+                  style={{
+                    color: "#FBBF24",
+                    fontSize: 9,
+                    fontWeight: "800",
+                    textTransform: "uppercase",
+                    letterSpacing: 0.3,
+                  }}
+                >
+                  En attente
+                </Text>
+              </View>
+            ) : (
+              <Ionicons name="chevron-forward" size={15} color="#3A3A4A" />
+            )}
+          </View>
 
-        {/* Right side: pending badge OR arrow */}
-        {isPending ? (
-          <View
-            style={{
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 4,
-            }}
-          >
-            <View
-              style={{
-                backgroundColor: "rgba(251,191,36,0.12)",
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: "rgba(251,191,36,0.3)",
-                paddingHorizontal: 8,
-                paddingVertical: 5,
-                alignItems: "center",
-                gap: 3,
-              }}
+          {/* Ligne 2 : email + badge offre inline */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text
+              numberOfLines={1}
+              style={{ flex: 1, color: "#6B7280", fontSize: 12 }}
             >
-              <Ionicons name="time-outline" size={13} color="#FBBF24" />
-              <Text
+              {client.email}
+            </Text>
+            {offerKey ? (
+              <View
                 style={{
-                  color: "#FBBF24",
-                  fontSize: 9,
-                  fontWeight: "800",
-                  textTransform: "uppercase",
-                  letterSpacing: 0.3,
+                  backgroundColor: offerColor + "15",
+                  borderWidth: 1,
+                  borderColor: offerColor + "35",
+                  borderRadius: 6,
+                  paddingHorizontal: 8,
+                  paddingVertical: 2,
                 }}
               >
-                En attente
-              </Text>
-            </View>
+                <Text
+                  style={{
+                    color: offerColor,
+                    fontSize: 10,
+                    fontWeight: "700",
+                    textTransform: "uppercase",
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  {offerKey}
+                </Text>
+              </View>
+            ) : null}
           </View>
-        ) : (
-          <View
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 8,
-              backgroundColor: "#1E1E1E",
-              borderWidth: 1,
-              borderColor: "#2A2A2A",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Ionicons name="arrow-forward" size={12} color="#4B5563" />
-          </View>
-        )}
+        </View>
       </Pressable>
     </Animated.View>
   );

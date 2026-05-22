@@ -183,9 +183,12 @@ function KpiCard({ label, value, accentColor, icon }: KpiCardProps) {
       </View>
 
       <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
         style={{
           color: colors.textPrimary,
-          fontSize: 28,
+          fontSize: 26,
           fontWeight: "900",
           marginTop: spacing.xs,
           marginBottom: spacing.sm,
@@ -456,6 +459,13 @@ export default function CoachDashboard() {
     user?.name?.split(" ")[0] ||
     "COACH";
 
+  function formatRevenue(v: number): string {
+    if (!isFinite(v) || isNaN(v)) return "0€";
+    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(".0", "")}M€`;
+    if (v >= 1_000) return `${(v / 1_000).toFixed(1).replace(".0", "")}k€`;
+    return `${v}€`;
+  }
+
   const today = new Date().toISOString().split("T")[0];
   const todaySeances = seances.filter((s) => s.jour_prevu === today);
 
@@ -719,7 +729,7 @@ export default function CoachDashboard() {
                 />
                 <KpiCard
                   label="Revenus"
-                  value={`${isNaN(analytics.total_volume) || !isFinite(analytics.total_volume) ? 0 : analytics.total_volume}€`}
+                  value={formatRevenue(analytics.total_volume ?? 0)}
                   accentColor={colors.accent}
                   icon="cash-outline"
                 />
