@@ -208,11 +208,17 @@ export default function NutritionBuilder() {
           className={`bg-primary rounded-xl px-4 py-2 ${
             isSaving || !titre.trim() || !prix.trim() || selectedIds.size === 0 ? "opacity-50" : ""
           }`}
+          style={{ flexShrink: 1 }}
         >
           {isSaving ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <Text className="text-white font-black text-xs uppercase">Enregistrer</Text>
+            <Text
+              className="text-white font-black text-xs uppercase text-center"
+              style={{ maxWidth: "100%", flexShrink: 1, lineHeight: 16 }}
+            >
+              Sauvegarder repas
+            </Text>
           )}
         </Pressable>
       </View>

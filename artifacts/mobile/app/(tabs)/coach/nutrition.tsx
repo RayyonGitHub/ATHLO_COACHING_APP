@@ -438,7 +438,10 @@ export default function CoachNutrition() {
             {isSaving ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
+              <Text
+                className="text-white font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
                 CRÉER LA RECETTE
               </Text>
             )}
