@@ -109,6 +109,7 @@ export default function CoachConversationScreen() {
     try {
       const data = await fetchMessages(convId);
       setMessages(data.slice().reverse());
+      void markAsRead(convId).catch(() => {});
     } catch (err) {
       if (!silent) setError((err as { message?: string })?.message ?? "Erreur de chargement");
     } finally {
@@ -122,8 +123,6 @@ export default function CoachConversationScreen() {
       .catch(() => {});
 
     loadMessages();
-    markAsRead(convId).catch(() => {});
-
     const interval = setInterval(() => loadMessages(true), 5000);
     return () => clearInterval(interval);
   }, [convId, loadMessages]);

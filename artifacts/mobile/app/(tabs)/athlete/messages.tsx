@@ -55,6 +55,7 @@ function ConversationCard({
   const hasUnread = item.unread_count > 0;
   const ini = initials(item.display_name);
   const accentColor = avatarColor(item.display_name);
+  const preview = item.last_message === "Vu" && !hasUnread ? item.subtitle : item.last_message || item.subtitle;
 
   return (
     <Pressable
@@ -119,7 +120,7 @@ function ConversationCard({
             }}
             numberOfLines={1}
           >
-            {item.last_message || item.subtitle}
+            {preview}
           </Text>
           {hasUnread && (
             <View

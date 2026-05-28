@@ -57,6 +57,7 @@ function ConversationCard({ item, onPress }: { item: Conversation; onPress: () =
   const hasUnread = item.unread_count > 0;
   const ini = initials(item.display_name);
   const accentColor = avatarColor(item.display_name);
+  const preview = item.last_message === "Vu" && !hasUnread ? item.subtitle : item.last_message || item.subtitle;
 
   return (
     <Pressable
@@ -109,7 +110,7 @@ function ConversationCard({ item, onPress }: { item: Conversation; onPress: () =
         </View>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           <Text style={{ color: hasUnread ? "#9CA3AF" : "#4B5563", fontSize: 12, flex: 1, marginRight: 8 }} numberOfLines={1}>
-            {item.last_message || item.subtitle}
+            {preview}
           </Text>
           {hasUnread && (
             <View style={{ backgroundColor: "#FF6B00", borderRadius: 10, minWidth: 20, height: 20, alignItems: "center", justifyContent: "center", paddingHorizontal: 5 }}>

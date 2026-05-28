@@ -1,12 +1,12 @@
-import api from "@/lib/api";
+import api, { apiFetch } from "@/lib/api";
 import type { AthleteNotification, CoachNotification } from "@/lib/types";
 
 export function fetchNotifications(): Promise<CoachNotification[]> {
-  return api.get<CoachNotification[]>("/api/notifications/");
+  return apiFetch<CoachNotification[]>("/api/notifications/", { method: "GET", skipAuthRefresh: true });
 }
 
 export function fetchAthleteNotifications(): Promise<AthleteNotification[]> {
-  return api.get<AthleteNotification[]>("/api/notifications-athlete/");
+  return apiFetch<AthleteNotification[]>("/api/notifications-athlete/", { method: "GET", skipAuthRefresh: true });
 }
 
 export function markCoachNotificationRead(id: number): Promise<void> {

@@ -16,6 +16,7 @@ type RequestOptions = {
   body?: object | FormData;
   headers?: Record<string, string>;
   isFormData?: boolean;
+  skipAuthRefresh?: boolean;
 };
 
 // --- Token helpers ---
@@ -92,7 +93,7 @@ export async function apiFetch<T>(
   options: RequestOptions = {},
   retry = true
 ): Promise<T> {
-  const { method = "GET", body, headers: extraHeaders = {}, isFormData } = options;
+  const { method = "GET", body, headers: extraHeaders = {}, isFormData, skipAuthRefresh } = options;
 
   const token = await getStoredToken();
 
@@ -127,7 +128,7 @@ export async function apiFetch<T>(
   }
 
   // 401 → try refresh once
-  if (res.status === 401 && retry) {
+  if (res.status === 401 && retry && !skipAuthRefresh) {
     const newToken = await refreshAccessToken();
     if (newToken) {
       return apiFetch<T>(path, options, false);

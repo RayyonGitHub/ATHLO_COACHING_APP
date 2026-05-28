@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -25,6 +26,8 @@ import { useCoachSalles } from "@/hooks/useCoachSalles";
 import { updateCoachProfile } from "@/lib/profile-api";
 import { createStripeConnectAccount, createPlatformSubscription, syncStripeConnectStatus } from "@/lib/stripe-api";
 import type { CoachProfile } from "@/lib/types";
+
+WebBrowser.maybeCompleteAuthSession();
 
 function SectionTitle({ children }: { children: string }) {
   return (
@@ -110,6 +113,7 @@ export default function CoachSettings() {
   const { profile, logout, refreshProfile } = useAuth();
   const { stripe_connect } = useLocalSearchParams<{ stripe_connect?: string }>();
   const stripeParamHandled = useRef(false);
+  const stripeFlowRef = useRef<"connect" | "subscription" | null>(null);
   const coach = profile as CoachProfile | null;
 
   const [prenom, setPrenom] = useState("");
@@ -165,6 +169,30 @@ export default function CoachSettings() {
   }, [stripe_connect, refreshProfile]);
 
   useEffect(() => {
+    const sub = Linking.addEventListener("url", ({ url }) => {
+      if (!url.includes("stripe_connect=")) return;
+      WebBrowser.dismissBrowser();
+      const status = url.includes("stripe_connect=success") ? "success" : url.includes("stripe_connect=subscription_success") ? "subscription_success" : url.includes("stripe_connect=refresh") ? "refresh" : "";
+      setIsStripeLoading(false);
+      stripeFlowRef.current = null;
+      if (status === "success") void syncStripeConnectStatus().then(refreshProfile);
+      else if (status === "subscription_success") void refreshProfile();
+    });
+    return () => sub.remove();
+  }, [refreshProfile]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || !stripeFlowRef.current) return;
+      const flow = stripeFlowRef.current;
+      stripeFlowRef.current = null;
+      setIsStripeLoading(false);
+      void (flow === "connect" ? syncStripeConnectStatus().then(refreshProfile) : refreshProfile());
+    });
+    return () => sub.remove();
+  }, [refreshProfile]);
+
+  useEffect(() => {
     if (!coach) return;
     setPrenom(coach.prenom ?? "");
     setNom(coach.nom ?? "");
@@ -196,33 +224,28 @@ export default function CoachSettings() {
 
   async function handleStripeSetup() {
     setIsStripeLoading(true);
+    stripeFlowRef.current = "connect";
     try {
       const { checkout_url } = await createStripeConnectAccount();
-      const redirectUrl = Linking.createURL("(tabs)/coach/settings");
-      const result = await WebBrowser.openAuthSessionAsync(checkout_url, redirectUrl);
-      if (result.type === "success" || result.type === "dismiss") {
-        await syncStripeConnectStatus();
-        await refreshProfile();
-      }
+      void WebBrowser.openBrowserAsync(checkout_url).catch(() => {});
+      setIsStripeLoading(false);
     } catch (err) {
+      stripeFlowRef.current = null;
       Alert.alert("Erreur", (err as { message?: string })?.message ?? "Impossible d'ouvrir Stripe.");
-    } finally {
       setIsStripeLoading(false);
     }
   }
 
   async function handleSubscription() {
     setIsStripeLoading(true);
+    stripeFlowRef.current = "subscription";
     try {
       const { checkout_url } = await createPlatformSubscription();
-      const redirectUrl = Linking.createURL("(tabs)/coach/settings");
-      const result = await WebBrowser.openAuthSessionAsync(checkout_url, redirectUrl);
-      if (result.type === "success" || result.type === "dismiss") {
-        await refreshProfile();
-      }
+      void WebBrowser.openBrowserAsync(checkout_url).catch(() => {});
+      setIsStripeLoading(false);
     } catch (err) {
+      stripeFlowRef.current = null;
       Alert.alert("Erreur", (err as { message?: string })?.message ?? "Impossible d'ouvrir Stripe.");
-    } finally {
       setIsStripeLoading(false);
     }
   }
