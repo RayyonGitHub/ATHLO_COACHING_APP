@@ -464,11 +464,12 @@ export default function SeanceExercicesScreen() {
             onPress={handleSave}
             disabled={isSaving}
             className={`bg-primary rounded-xl px-4 py-2 ${isSaving ? "opacity-60" : ""}`}
+            style={{ minHeight: 38, justifyContent: "center" }}
           >
             {isSaving ? (
               <ActivityIndicator color="#fff" size="small" />
             ) : (
-              <Text className="text-white font-black text-xs uppercase">
+              <Text className="text-white font-black text-xs uppercase text-center" numberOfLines={1}>
                 Sauvegarder
               </Text>
             )}
@@ -588,7 +589,7 @@ export default function SeanceExercicesScreen() {
                 })}
               >
                 <Text style={{ color: "#FF6B00", fontSize: 18, marginRight: 8 }}>+</Text>
-                <Text style={{ color: "#FF6B00", fontWeight: "700", fontSize: 13 }}>
+                <Text style={{ color: "#FF6B00", fontWeight: "700", fontSize: 13, flexShrink: 1 }}>
                   Créer un nouvel exercice
                 </Text>
               </Pressable>
@@ -724,9 +725,13 @@ export default function SeanceExercicesScreen() {
             <Pressable
               onPress={handleConfirmConfig}
               className="bg-primary rounded-xl py-4 items-center mt-5"
+              style={{ minHeight: 52, justifyContent: "center" }}
             >
-              <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-                {editIndex !== null ? "MODIFIER" : "AJOUTER À LA SÉANCE"}
+              <Text
+                className="text-white font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
+                {editIndex !== null ? "Modifier" : "Ajouter à la séance"}
               </Text>
             </Pressable>
           </BottomSheetScrollView>

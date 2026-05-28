@@ -121,9 +121,13 @@ export default function CartScreen() {
           <Pressable
             onPress={() => router.push("/(tabs)/athlete/shop" as never)}
             className="bg-primary rounded-xl px-6 py-3"
+            style={{ minHeight: 44, justifyContent: "center" }}
           >
-            <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-              VOIR LA BOUTIQUE
+            <Text
+              className="text-white font-black uppercase text-sm text-center px-2"
+              style={{ flexShrink: 1, lineHeight: 18 }}
+            >
+              Voir la boutique
             </Text>
           </Pressable>
         </View>
@@ -180,9 +184,13 @@ export default function CartScreen() {
         <Pressable
           onPress={() => router.push("/(tabs)/athlete/checkout" as never)}
           className="bg-primary rounded-xl py-4 items-center"
+          style={{ minHeight: 52, justifyContent: "center" }}
         >
-          <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-            PASSER COMMANDE
+          <Text
+            className="text-white font-black uppercase text-sm text-center px-2"
+            style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+          >
+            Passer commande
           </Text>
         </Pressable>
       </View>

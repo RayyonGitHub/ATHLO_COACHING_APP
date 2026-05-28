@@ -27,7 +27,14 @@ export function createPaymentIntent(
 }
 
 export function fetchOrderHistory(): Promise<Order[]> {
-  return api.get<Order[]>("/api/athlete/commandes/");
+  return api.get<any[] | { results?: any[] }>("/api/athlete/commandes/").then((res) =>
+    (Array.isArray(res) ? res : res.results ?? []).map((o) => ({
+      ...o,
+      statut: o.statut ?? o.status,
+      montant_total: String(o.montant_total ?? o.montant_ttc ?? 0),
+      articles: Array.isArray(o.articles ?? o.lignes) ? (o.articles ?? o.lignes) : [],
+    }))
+  );
 }
 
 export function createProduct(data: FormData): Promise<Product> {

@@ -181,6 +181,8 @@ function SessionHeroCard({
           onPress={() => router.push(`/(tabs)/athlete/workout/${seance.id}` as never)}
           className="bg-primary rounded-xl py-3.5 items-center"
           style={{
+            minHeight: 48,
+            justifyContent: "center",
             shadowColor: "#FF6B00",
             shadowOffset: { width: 0, height: 4 },
             shadowOpacity: 0.45,
@@ -190,8 +192,11 @@ function SessionHeroCard({
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Ionicons name="flash" size={14} color="#fff" />
-            <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-              COMMENCER LA SÉANCE
+            <Text
+              className="text-white font-black uppercase text-sm text-center px-2"
+              style={{ flexShrink: 1, lineHeight: 18 }}
+            >
+              Commencer la séance
             </Text>
           </View>
         </Pressable>

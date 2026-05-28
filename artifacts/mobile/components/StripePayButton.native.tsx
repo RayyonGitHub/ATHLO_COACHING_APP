@@ -53,7 +53,7 @@ export function StripePayButton({
             country: "FR",
           },
         },
-        returnURL: "athlo://stripe-return",
+        returnURL: "athlo://stripe-redirect",
       });
 
       if (initError) {
@@ -70,8 +70,8 @@ export function StripePayButton({
         return;
       }
 
-      clearCart();
       onSuccess();
+      clearCart();
     } catch (err) {
       onError(
         (err as { message?: string })?.message ?? "Paiement impossible."
@@ -96,11 +96,15 @@ export function StripePayButton({
       className={`bg-primary rounded-xl py-4 items-center ${
         disabled || isLoading ? "opacity-60" : ""
       }`}
+      style={{ minHeight: 52, justifyContent: "center" }}
     >
       {isLoading ? (
         <ActivityIndicator color="#fff" />
       ) : (
-        <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
+        <Text
+          className="text-white font-black uppercase text-sm text-center px-2"
+          style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+        >
           PAYER {cartTotal.toFixed(2)}€
         </Text>
       )}

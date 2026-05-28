@@ -135,13 +135,15 @@ function TimelineItem({
 // ---------------------------------------------------------------------------
 
 function ExerciceRow({ ex }: { ex: SeanceExercice }) {
+  const names = [ex.exercice_nom, (ex as any).nom, (ex as any).nom_exercice, (ex as any).exercice_nom_complet, (ex as any).exercice_detail?.nom, (ex as any).exercice?.nom];
+  const nom = names.find((name) => typeof name === "string" && name.trim() && !/^exercice\s*\d*$/i.test(name.trim())) ?? `Exercice ${ex.ordre ?? ""}`.trim();
   return (
     <View className="flex-row items-center bg-[#2D2D2D] rounded-xl px-4 py-3 mb-2">
       <View className="w-8 h-8 rounded-lg bg-primary/20 items-center justify-center mr-3">
         <Text className="text-primary text-xs font-black">{ex.ordre}</Text>
       </View>
       <View className="flex-1">
-        <Text className="text-white font-semibold text-sm">{ex.exercice_nom}</Text>
+        <Text className="text-white font-semibold text-sm">{nom}</Text>
         <Text className="text-gray-500 text-xs mt-0.5">
           {ex.series} séries × {ex.repetitions} reps
           {ex.repos_secondes ? ` • ${ex.repos_secondes}s repos` : ""}
@@ -370,9 +372,13 @@ export default function AthleteProgrammes() {
                   router.push(`/(tabs)/athlete/workout/${sheetContent.data.id}` as never);
                 }}
                 className="bg-primary rounded-2xl py-4 items-center mt-4"
+                style={{ minHeight: 52, justifyContent: "center" }}
               >
-                <Text className="text-white font-black italic uppercase tracking-tighter text-base">
-                  COMMENCER LA SÉANCE →
+                <Text
+                  className="text-white font-black uppercase text-sm text-center px-2"
+                  style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+                >
+                  Commencer la séance
                 </Text>
               </Pressable>
             </>

@@ -13,9 +13,9 @@ export function useNutrition() {
     setIsLoading(true);
     setError(null);
     try {
-      const [r, p] = await Promise.all([fetchRecipes(), fetchPlans()]);
-      setRecipes(r);
+      const p = await fetchPlans();
       setPlans(p);
+      fetchRecipes().then(setRecipes).catch(() => setRecipes([]));
     } catch (err) {
       setError((err as { message?: string })?.message ?? "Erreur de chargement");
     } finally {

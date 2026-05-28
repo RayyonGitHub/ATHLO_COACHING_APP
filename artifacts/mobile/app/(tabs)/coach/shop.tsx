@@ -609,12 +609,16 @@ export default function CoachShop() {
             className={`bg-primary rounded-xl py-4 items-center ${
               isSaving ? "opacity-60" : ""
             }`}
+            style={{ minHeight: 52, justifyContent: "center" }}
           >
             {isSaving ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-                {formMode === "create" ? "AJOUTER LE PRODUIT" : "ENREGISTRER"}
+              <Text
+                className="text-white font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
+                {formMode === "create" ? "Ajouter le produit" : "Enregistrer"}
               </Text>
             )}
           </Pressable>

@@ -556,6 +556,7 @@ export interface CartItem {
 }
 
 export type OrderStatut =
+  | "PAID"
   | "EN_ATTENTE"
   | "CONFIRME"
   | "EXPEDIEE"
@@ -564,17 +565,19 @@ export type OrderStatut =
 
 export interface OrderArticle {
   id: number;
-  produit_nom: string;
+  produit_nom?: string;
   quantite: number;
-  prix_unitaire: string;
+  prix_unitaire?: string;
 }
 
 export interface Order {
   id: number;
+  offre_label?: string;
   date_commande: string;
   montant_total: string;
   statut: OrderStatut;
   articles: OrderArticle[];
+  facture?: { pdf_file?: string | null } | null;
 }
 
 // --- Notifications ---

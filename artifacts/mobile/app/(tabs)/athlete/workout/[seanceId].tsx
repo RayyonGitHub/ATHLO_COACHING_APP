@@ -21,7 +21,7 @@ import type { SeanceDetail, SeanceExercice, SeanceExerciceItem } from "@/lib/typ
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type Phase = "WORK" | "REST" | "VICTORY";
+type Phase = "READY" | "WORK" | "REST" | "VICTORY";
 
 type DisplayEx = {
   id: number;
@@ -48,12 +48,27 @@ function parseReposSec(repos: string): number {
   return isNaN(n) ? 60 : n;
 }
 
+function firstText(...values: unknown[]): string | null {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim() && !/^exercice\s*\d*$/i.test(value.trim())) return value.trim();
+  }
+  return null;
+}
+
 function buildDisplayList(s: SeanceDetail): DisplayEx[] {
   if (s.exercices_details?.length) {
     return s.exercices_details.map((ex: SeanceExercice) => ({
       id: ex.id,
-      exercice_id: ex.exercice,
-      nom: ex.exercice_nom,
+      exercice_id: typeof ex.exercice === "number" ? ex.exercice : ((ex as any).exercice?.id ?? null),
+      nom: firstText(
+        ex.exercice_nom,
+        (ex as any).nom,
+        (ex as any).nom_exercice,
+        (ex as any).exercice_nom_complet,
+        (ex as any).exercice_detail?.nom,
+        (ex as any).exercice?.nom,
+        s.exercices?.find((item) => item.id === ex.id || item.ordre === ex.ordre || item.exercice_id === (typeof ex.exercice === "number" ? ex.exercice : (ex as any).exercice?.id))?.nom
+      ) ?? `Exercice ${ex.ordre ?? ""}`.trim(),
       series: ex.series,
       reps: String(ex.repetitions),
       repos_secondes: ex.repos_secondes > 0 ? ex.repos_secondes : 60,
@@ -128,12 +143,16 @@ function VictoryScreen({ exercises, weights, durationSec, onSave, isSaving, save
         onPress={onSave}
         disabled={isSaving}
         className="bg-primary rounded-2xl py-4 w-full items-center mb-3"
+        style={{ minHeight: 52, justifyContent: "center" }}
       >
         {isSaving ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text className="text-white font-black italic uppercase tracking-tighter text-base">
-            ENREGISTRER LA SÉANCE
+          <Text
+            className="text-white font-black uppercase text-sm text-center px-2"
+            style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+          >
+            Enregistrer la séance
           </Text>
         )}
       </Pressable>
@@ -153,7 +172,7 @@ export default function WorkoutScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [phase, setPhase] = useState<Phase>("WORK");
+  const [phase, setPhase] = useState<Phase>("READY");
   const [elapsed, setElapsed] = useState(0);
   const [restLeft, setRestLeft] = useState(0);
   const [currentExIdx, setCurrentExIdx] = useState(0);
@@ -163,7 +182,7 @@ export default function WorkoutScreen() {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Refs — read inside setInterval & AppState callbacks to avoid stale closures
-  const phaseRef = useRef<Phase>("WORK");
+  const phaseRef = useRef<Phase>("READY");
   const elapsedRef = useRef(0);
   const restLeftRef = useRef(0);
   const afterRestRef = useRef<() => void>(() => {});
@@ -250,6 +269,11 @@ export default function WorkoutScreen() {
     setElapsed(0);
     phaseRef.current = "WORK";
     setPhase("WORK");
+  }
+
+  function startWorkout() {
+    startTimestampRef.current = Date.now();
+    switchToWork();
   }
 
   function startRest(reposSec: number, onDone: () => void) {
@@ -413,6 +437,43 @@ export default function WorkoutScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
+            {phase === "READY" ? (
+              <>
+                <Text className="text-white font-black italic uppercase tracking-tighter text-2xl mb-2">
+                  {currentEx.nom}
+                </Text>
+                <View className="bg-card border border-border rounded-2xl px-4 py-4 mb-4">
+                  <Text className="text-gray-400 text-sm">
+                    {currentEx.series} série{currentEx.series > 1 ? "s" : ""} × {currentEx.reps} reps · repos {fmtSec(currentEx.repos_secondes)}
+                  </Text>
+                  {currentEx.notes ? (
+                    <Text className="text-gray-500 text-xs italic mt-2">{currentEx.notes}</Text>
+                  ) : null}
+                </View>
+                <Text className="text-gray-500 text-xs uppercase font-bold mb-2">Séance</Text>
+                {exercises.map((ex, i) => (
+                  <View key={ex.id} className="flex-row items-center bg-card border border-border rounded-xl px-3 py-2.5 mb-2">
+                    <View className="w-6 h-6 rounded bg-[#2D2D2D] items-center justify-center mr-2">
+                      <Text className="text-gray-400 text-xs font-black">{i + 1}</Text>
+                    </View>
+                    <Text className="text-gray-400 text-sm flex-1" numberOfLines={1}>{ex.nom}</Text>
+                    <Text className="text-gray-600 text-xs">{ex.series}×{ex.reps}</Text>
+                  </View>
+                ))}
+                <Pressable
+                  onPress={startWorkout}
+                  className="bg-primary rounded-2xl py-4 items-center mt-4 mb-4"
+                >
+                  <Text
+                    className="text-white font-black uppercase text-sm text-center px-2"
+                    style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+                  >
+                    Démarrer la séance
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+            <>
             {/* Phase badge */}
             <View
               className="rounded-full px-4 py-1.5 self-start mb-5"
@@ -453,6 +514,12 @@ export default function WorkoutScreen() {
             {currentEx.notes ? (
               <Text className="text-gray-500 text-xs italic mb-5">{currentEx.notes}</Text>
             ) : null}
+
+            <View className="bg-card border border-border rounded-2xl px-4 py-3 mb-5">
+              <Text className="text-gray-400 text-xs">
+                {currentEx.series} série{currentEx.series > 1 ? "s" : ""} × {currentEx.reps} reps · repos {fmtSec(currentEx.repos_secondes)}
+              </Text>
+            </View>
 
             {/* Timer */}
             <View
@@ -509,9 +576,13 @@ export default function WorkoutScreen() {
               <Pressable
                 onPress={handleSetDone}
                 className="bg-primary rounded-2xl py-4 items-center mb-4"
+                style={{ minHeight: 52, justifyContent: "center" }}
               >
-                <Text className="text-white font-black italic uppercase tracking-tighter text-base">
-                  SÉRIE TERMINÉE ✓
+                <Text
+                  className="text-white font-black uppercase text-sm text-center px-2"
+                  style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+                >
+                  Série terminée
                 </Text>
               </Pressable>
             ) : (
@@ -565,6 +636,8 @@ export default function WorkoutScreen() {
                   </View>
                 ))}
               </View>
+            )}
+            </>
             )}
           </ScrollView>
         </KeyboardAvoidingView>

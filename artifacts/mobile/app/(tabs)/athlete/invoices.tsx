@@ -21,6 +21,7 @@ const STATUT_LABELS: Record<
   string,
   { label: string; color: string; bg: string }
 > = {
+  PAID: { label: "Payée", color: "#22C55E", bg: "#14532D20" },
   EN_ATTENTE: { label: "En attente", color: "#F59E0B", bg: "#78350F20" },
   CONFIRME: { label: "Confirmée", color: "#22C55E", bg: "#14532D20" },
   EXPEDIEE: { label: "Expédiée", color: "#6366F1", bg: "#3730A320" },
@@ -42,6 +43,7 @@ function formatDate(iso: string): string {
 
 function OrderRow({ order }: { order: Order }) {
   const [downloading, setDownloading] = useState(false);
+  const articles = Array.isArray(order.articles) ? order.articles : [];
   const statut = STATUT_LABELS[order.statut] ?? {
     label: order.statut,
     color: "#6B7280",
@@ -52,8 +54,9 @@ function OrderRow({ order }: { order: Order }) {
     setDownloading(true);
     try {
       const token = await getStoredToken();
-      const url = `${BASE_URL}/api/athlete/commandes/${order.id}/pdf/`;
-      const localUri = `${FileSystem.cacheDirectory ?? ""}commande_${order.id}.pdf`;
+      const pdf = order.facture?.pdf_file;
+      const url = pdf ? (pdf.startsWith("http") ? pdf : `${BASE_URL}${pdf}`) : `${BASE_URL}/api/athlete/commandes/${order.id}/pdf/`;
+      const localUri = `${FileSystem.cacheDirectory ?? ""}facture_${order.id}.pdf`;
 
       const { uri } = await FileSystem.downloadAsync(url, localUri, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -63,7 +66,7 @@ function OrderRow({ order }: { order: Order }) {
       if (isAvailable) {
         await Sharing.shareAsync(uri, {
           mimeType: "application/pdf",
-          dialogTitle: `Commande #${order.id}`,
+          dialogTitle: order.offre_label ?? `Facture ${order.id}`,
         });
       }
     } catch {
@@ -71,14 +74,14 @@ function OrderRow({ order }: { order: Order }) {
     } finally {
       setDownloading(false);
     }
-  }, [order.id]);
+  }, [order.facture?.pdf_file, order.id, order.offre_label]);
 
   return (
     <View className="bg-card border border-border rounded-2xl px-4 py-4 mb-3">
       <View className="flex-row items-start justify-between mb-2">
         <View>
           <Text className="text-white font-black text-base">
-            Commande #{order.id}
+            {order.offre_label ?? articles[0]?.produit_nom ?? "Achat payé"}
           </Text>
           <Text className="text-gray-500 text-xs mt-0.5">
             {formatDate(order.date_commande)}
@@ -95,13 +98,13 @@ function OrderRow({ order }: { order: Order }) {
       </View>
 
       {/* Articles */}
-      {order.articles.map((a) => (
-        <View key={a.id} className="flex-row justify-between mt-1">
+      {articles.map((a, index) => (
+        <View key={a.id ?? index} className="flex-row justify-between mt-1">
           <Text className="text-gray-400 text-xs flex-1" numberOfLines={1}>
-            {a.produit_nom} × {a.quantite}
+            {(a.produit_nom ?? (a as any).produit ?? (a as any).nom ?? "Article")} × {a.quantite}
           </Text>
           <Text className="text-gray-300 text-xs ml-2">
-            {(parseFloat(a.prix_unitaire) * a.quantite).toFixed(2)}€
+            {((parseFloat(a.prix_unitaire ?? (a as any).prix ?? "0") || 0) * a.quantite).toFixed(2)}€
           </Text>
         </View>
       ))}

@@ -829,7 +829,10 @@ function estimateDuration(exCount: number): string {
 
 function getExNames(s: SeanceDetail): string[] {
   if (s.exercices_details?.length) {
-    return s.exercices_details.slice(0, 4).map((e) => e.exercice_nom ?? "");
+    return s.exercices_details.slice(0, 4).map((e) => {
+      const names = [e.exercice_nom, (e as any).nom, (e as any).nom_exercice, (e as any).exercice?.nom];
+      return names.find((name) => typeof name === "string" && name.trim() && !/^exercice\s*\d*$/i.test(name.trim())) ?? "";
+    });
   }
   if (s.exercices?.length) {
     return s.exercices.slice(0, 4).map((e) => e.nom ?? "");

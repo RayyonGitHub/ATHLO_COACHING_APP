@@ -125,13 +125,15 @@ function SeanceRow({
 // ---------------------------------------------------------------------------
 
 function ExerciceSheetRow({ ex }: { ex: NonNullable<SeanceDetail["exercices_details"]>[number] }) {
+  const names = [ex.exercice_nom, (ex as any).nom, (ex as any).nom_exercice, (ex as any).exercice_nom_complet, (ex as any).exercice_detail?.nom, (ex as any).exercice?.nom];
+  const nom = names.find((name) => typeof name === "string" && name.trim() && !/^exercice\s*\d*$/i.test(name.trim())) ?? `Exercice ${ex.ordre ?? ""}`.trim();
   return (
     <View className="flex-row items-center bg-[#2D2D2D] rounded-xl px-4 py-3 mb-2">
       <View className="w-7 h-7 rounded-lg bg-primary/20 items-center justify-center mr-3">
         <Text className="text-primary text-xs font-black">{ex.ordre}</Text>
       </View>
       <View className="flex-1">
-        <Text className="text-white font-semibold text-sm">{ex.exercice_nom}</Text>
+        <Text className="text-white font-semibold text-sm">{nom}</Text>
         <Text className="text-gray-500 text-xs mt-0.5">
           {ex.series} × {ex.repetitions} reps
           {ex.repos_secondes ? ` • ${ex.repos_secondes}s` : ""}
@@ -435,12 +437,16 @@ export default function AthleteCalendar() {
                   onPress={handleReserver}
                   disabled={isActing}
                   className={`bg-primary rounded-xl py-4 items-center mt-4 ${isActing ? "opacity-60" : ""}`}
+                  style={{ minHeight: 52, justifyContent: "center" }}
                 >
                   {isActing ? (
                     <ActivityIndicator color="#fff" />
                   ) : (
-                    <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-                      RÉSERVER
+                    <Text
+                      className="text-white font-black uppercase text-sm text-center px-2"
+                      style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+                    >
+                      Réserver
                     </Text>
                   )}
                 </Pressable>
@@ -451,12 +457,16 @@ export default function AthleteCalendar() {
                   onPress={handleAnnuler}
                   disabled={isActing}
                   className={`bg-red-900/30 border border-red-800 rounded-xl py-4 items-center mt-4 ${isActing ? "opacity-60" : ""}`}
+                  style={{ minHeight: 52, justifyContent: "center" }}
                 >
                   {isActing ? (
                     <ActivityIndicator color="#EF4444" />
                   ) : (
-                    <Text className="text-red-400 font-black italic uppercase tracking-tighter text-sm">
-                      ANNULER MA RÉSERVATION
+                    <Text
+                      className="text-red-400 font-black uppercase text-sm text-center px-2"
+                      style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+                    >
+                      Annuler ma réservation
                     </Text>
                   )}
                 </Pressable>

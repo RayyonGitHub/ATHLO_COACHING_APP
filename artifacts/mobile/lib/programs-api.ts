@@ -14,11 +14,14 @@ export function createProgramme(data: {
 }
 
 export function fetchProgrammeDetail(id: number): Promise<ProgrammeDetail> {
-  return api.get<ProgrammeDetail>(`/api/programmes/${id}/`);
+  return api.get<ProgrammeDetail>(`/api/programmes/${id}/`).then((p) => ({
+    ...p,
+    seances: p.seances?.map(normalizeSeanceDetail) ?? [],
+  }));
 }
 
 export function fetchSeanceDetail(id: number): Promise<SeanceDetail> {
-  return api.get<SeanceDetail>(`/api/seances/${id}/`);
+  return api.get<SeanceDetail>(`/api/seances/${id}/`).then(normalizeSeanceDetail);
 }
 
 export function fetchSeanceResume(id: number): Promise<SeanceResume> {
@@ -44,4 +47,18 @@ export function updateSeanceExercices(
   const payload: Record<string, unknown> = { exercices };
   if (titre) payload.titre = titre;
   return api.patch<SeanceDetail>(`/api/seances/${seanceId}/`, payload);
+}
+
+function normalizeSeanceDetail(seance: SeanceDetail): SeanceDetail {
+  if (!seance.exercices_details?.length || !seance.exercices?.length) return seance;
+  return {
+    ...seance,
+    exercices_details: seance.exercices_details.map((detail) => {
+      const current = detail.exercice_nom?.trim();
+      if (current && !/^exercice\s*\d*$/i.test(current)) return detail;
+      const exerciceId = typeof detail.exercice === "number" ? detail.exercice : (detail as any).exercice?.id;
+      const fallback = seance.exercices?.find((item) => item.id === detail.id || item.ordre === detail.ordre || item.exercice_id === exerciceId)?.nom;
+      return fallback ? { ...detail, exercice_nom: fallback } : detail;
+    }),
+  };
 }

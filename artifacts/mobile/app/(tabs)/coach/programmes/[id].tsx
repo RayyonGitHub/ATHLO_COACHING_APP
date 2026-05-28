@@ -226,8 +226,9 @@ function SeanceRow({
         <Pressable
           onPress={onManageExercices}
           className="flex-1 bg-[#2D2D2D] border border-[#3D3D3D] rounded-xl px-3 py-2 flex-row items-center"
+          style={{ minHeight: 38 }}
         >
-          <Text className="text-gray-400 text-xs flex-1">
+          <Text className="text-gray-400 text-xs flex-1" numberOfLines={1}>
             {exoCount > 0 ? `${exoCount} exercice${exoCount > 1 ? "s" : ""}` : "Ajouter exercices"}
           </Text>
           <Text className="text-primary text-xs">→</Text>
@@ -577,12 +578,16 @@ export default function ProgrammeDetailScreen() {
             onPress={handleCreateSeance}
             disabled={isCreating}
             className={`bg-primary rounded-xl py-4 items-center ${isCreating ? "opacity-60" : ""}`}
+            style={{ minHeight: 52, justifyContent: "center" }}
           >
             {isCreating ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-                CRÉER LA SÉANCE
+              <Text
+                className="text-white font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
+                Créer la séance
               </Text>
             )}
           </Pressable>
@@ -643,12 +648,16 @@ export default function ProgrammeDetailScreen() {
             onPress={handleSave}
             disabled={isSaving}
             className={`bg-primary rounded-xl py-4 items-center ${isSaving ? "opacity-60" : ""}`}
+            style={{ minHeight: 52, justifyContent: "center" }}
           >
             {isSaving ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
-                CONFIRMER LA PLANIFICATION
+              <Text
+                className="text-white font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
+                Confirmer la planification
               </Text>
             )}
           </Pressable>

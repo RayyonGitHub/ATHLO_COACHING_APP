@@ -74,9 +74,10 @@ export default function AthleteNutritionPlanDetail() {
   useEffect(() => {
     setIsLoading(true);
     setError(null);
-    Promise.all([fetchPlan(id), fetchRecipes()])
-      .then(([p, allRecipes]) => {
+    fetchPlan(id)
+      .then(async (p) => {
         setPlan(p);
+        const allRecipes = await fetchRecipes().catch(() => []);
         setRecipes(allRecipes.filter((r) => p.recettes.includes(r.id)));
       })
       .catch((err: { message?: string }) => {

@@ -85,6 +85,7 @@ function RootNavigator() {
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="strava-callback" />
+      <Stack.Screen name="stripe-redirect" />
       <Stack.Screen name="invite-checkout" />
     </Stack>
   );

@@ -15,7 +15,8 @@ import { StripePayButton } from "@/components/StripePayButton";
 import { useCart } from "@/context/CartContext";
 
 export default function CheckoutScreen() {
-  const { cart, cartTotal, clearCart } = useCart();
+  const { cart, subTotal, shippingFee, cartTotal, clearCart } = useCart();
+  const hasNutrition = cart.some((item) => item.product.categorie_nom?.toLowerCase().includes("nutrition"));
 
   const [nom, setNom] = useState("");
   const [adresse, setAdresse] = useState("");
@@ -143,6 +144,14 @@ export default function CheckoutScreen() {
                 </View>
               ))}
               <View className="flex-row justify-between mt-3 pt-3 border-t border-border">
+                <Text className="text-gray-400 text-xs">Sous-total</Text>
+                <Text className="text-white text-xs font-semibold">{subTotal.toFixed(2)}€</Text>
+              </View>
+              <View className="flex-row justify-between mt-1.5">
+                <Text className="text-gray-400 text-xs">Frais de livraison</Text>
+                <Text className="text-white text-xs font-semibold">+ {shippingFee.toFixed(2)}€</Text>
+              </View>
+              <View className="flex-row justify-between mt-3 pt-3 border-t border-border">
                 <Text className="text-white font-black text-sm">TOTAL</Text>
                 <Text className="text-primary font-black text-lg">
                   {cartTotal.toFixed(2)}€
@@ -162,7 +171,7 @@ export default function CheckoutScreen() {
               deliveryInfo={{ nom, adresse, ville, codePostal, telephone }}
               disabled={!isFormValid}
               clearCart={clearCart}
-              onSuccess={() => router.replace("/(tabs)/athlete/invoices" as never)}
+              onSuccess={() => router.replace((hasNutrition ? "/(tabs)/athlete/nutrition" : "/(tabs)/athlete/invoices") as never)}
               onError={(msg: string) => setError(msg)}
             />
           </View>
