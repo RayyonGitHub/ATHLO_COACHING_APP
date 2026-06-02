@@ -17,11 +17,13 @@ export function createCategory(data: {
 }
 
 export function createPaymentIntent(
-  items: CartItem[]
+  items: CartItem[],
+  shippingFee: number = 0
 ): Promise<{ clientSecret: string }> {
   return api
     .post<{ client_secret: string }>("/api/shop/create-intent/", {
       items: items.map((i) => ({ id: i.product.id, quantite: i.quantite })),
+      shipping_fee: shippingFee,
     })
     .then((r) => ({ clientSecret: r.client_secret }));
 }
@@ -32,6 +34,14 @@ export function fetchOrderHistory(): Promise<Order[]> {
       ...o,
       statut: o.statut ?? o.status,
       montant_total: String(o.montant_total ?? o.montant_ttc ?? 0),
+      shippingFee: Number(
+        o.shippingFee ??
+          o.shipping_fee ??
+          o.frais_livraison ??
+          o.frais_de_livraison ??
+          o.montant_livraison ??
+          0
+      ),
       articles: Array.isArray(o.articles ?? o.lignes) ? (o.articles ?? o.lignes) : [],
     }))
   );

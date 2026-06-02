@@ -207,6 +207,7 @@ function AthleteTabsWithDrawer() {
         <Tabs.Screen name="cart"                options={{ href: null }} />
         <Tabs.Screen name="checkout"            options={{ href: null }} />
         <Tabs.Screen name="invoices"            options={{ href: null }} />
+        <Tabs.Screen name="topup"               options={{ href: null }} />
         <Tabs.Screen name="workout/[seanceId]"  options={{ href: null }} />
         <Tabs.Screen name="messages/[id]"       options={{ href: null }} />
         <Tabs.Screen name="notifications"       options={{ href: null }} />

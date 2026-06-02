@@ -35,12 +35,14 @@ import {
   deleteSeance,
   removeParticipant,
   updateSeance,
+  updateInscriptionStatus,
 } from "@/lib/sessions-api";
 import type {
   CalendarEvent,
   Client,
   Indisponibilite,
   Inscription,
+  InscriptionStatut,
   SeanceType,
 } from "@/lib/types";
 
@@ -84,6 +86,8 @@ const INSCRIPTION_COLOR: Record<string, string> = {
   PRESENT: "#22C55E",
   ABSENT: "#6B7280",
 };
+
+const INSCRIPTION_STATUSES: InscriptionStatut[] = ["CONFIRME", "ATTENTE", "ABSENT"];
 
 const CALENDAR_THEME = {
   backgroundColor: "transparent",
@@ -370,9 +374,13 @@ function DayEventRow({
 function ParticipantRow({
   inscription,
   onRemove,
+  onStatusChange,
+  isUpdating,
 }: {
   inscription: Inscription;
   onRemove: () => void;
+  onStatusChange: (statut: InscriptionStatut) => void;
+  isUpdating: boolean;
 }) {
   const color = INSCRIPTION_COLOR[inscription.statut] ?? "#6B7280";
   const label = INSCRIPTION_LABEL[inscription.statut] ?? inscription.statut;
@@ -417,6 +425,32 @@ function ParticipantRow({
           {inscription.client_name}
         </Text>
         <Text style={{ color, fontSize: 11, marginTop: 2 }}>{label}</Text>
+        <View style={{ flexDirection: "row", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+          {INSCRIPTION_STATUSES.map((statut) => {
+            const active = inscription.statut === statut;
+            const statusColor = INSCRIPTION_COLOR[statut] ?? "#6B7280";
+            return (
+              <Pressable
+                key={statut}
+                onPress={() => !active && !isUpdating && onStatusChange(statut)}
+                disabled={active || isUpdating}
+                style={{
+                  borderRadius: 8,
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  backgroundColor: active ? statusColor + "25" : "#1E1E1E",
+                  borderWidth: 1,
+                  borderColor: active ? statusColor + "60" : "#2A2A2A",
+                  opacity: isUpdating && !active ? 0.5 : 1,
+                }}
+              >
+                <Text style={{ color: active ? statusColor : "#6B7280", fontSize: 10, fontWeight: "700" }}>
+                  {INSCRIPTION_LABEL[statut] ?? statut}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
       <Pressable
         onPress={onRemove}
@@ -459,6 +493,7 @@ export default function CoachCalendar() {
   const [createFin, setCreateFin] = useState<Date>(() => {
     const d = new Date(); d.setHours(d.getHours() + 2, 0, 0, 0); return d;
   });
+  const [capaciteMax, setCapaciteMax] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -467,6 +502,7 @@ export default function CoachCalendar() {
   const [addingClientId, setAddingClientId] = useState<number | null>(null);
   const [addParticipantError, setAddParticipantError] = useState<string | null>(null);
   const addingRef = useRef(false);
+  const [updatingInscriptionId, setUpdatingInscriptionId] = useState<number | null>(null);
 
   const detailSheetRef = useRef<BottomSheet>(null);
   const createSheetRef = useRef<BottomSheet>(null);
@@ -569,6 +605,7 @@ export default function CoachCalendar() {
     setCreateDate(new Date(dateStr + "T00:00:00"));
     const debut = new Date(); debut.setHours(debut.getHours() + 1, 0, 0, 0); setCreateDebut(debut);
     const fin = new Date(); fin.setHours(fin.getHours() + 2, 0, 0, 0); setCreateFin(fin);
+    setCapaciteMax("");
     setFormError(null);
     createSheetRef.current?.expand();
   }, []);
@@ -578,6 +615,7 @@ export default function CoachCalendar() {
     setCreateType(event.is_collective ? "collective" : "individuelle");
     setTitre(event.title);
     setFormDesc("");
+    setCapaciteMax(event.capacite_max ? String(event.capacite_max) : "");
     const day = eventDay(event);
     setCreateDate(new Date(day + "T00:00:00"));
     const startTime = event.start.split("T")[1]?.slice(0, 5);
@@ -601,6 +639,9 @@ export default function CoachCalendar() {
       setFormError("Le titre est requis.");
       return;
     }
+    const capacityValue = createType === "collective" ? parseInt(capaciteMax, 10) : null;
+    const capacity =
+      capacityValue && !isNaN(capacityValue) ? Math.max(1, capacityValue) : undefined;
     setIsSaving(true);
     setFormError(null);
     try {
@@ -618,6 +659,7 @@ export default function CoachCalendar() {
           jour_prevu: toDateString(createDate),
           heure_debut: toTimeString(createDebut),
           heure_fin: toTimeString(createFin),
+          capacite_max: capacity,
         });
       } else {
         await createSeance({
@@ -627,6 +669,7 @@ export default function CoachCalendar() {
           jour_prevu: toDateString(createDate),
           heure_debut: toTimeString(createDebut),
           heure_fin: toTimeString(createFin),
+          capacite_max: capacity,
         });
       }
       createSheetRef.current?.close();
@@ -687,6 +730,32 @@ export default function CoachCalendar() {
       setAddingClientId(null);
     }
   }, [selectedEvent, refetch]);
+
+  const handleUpdateParticipantStatus = useCallback(
+    async (inscriptionId: number, statut: InscriptionStatut) => {
+      if (updatingInscriptionId) return;
+      setUpdatingInscriptionId(inscriptionId);
+      try {
+        await updateInscriptionStatus(inscriptionId, statut);
+        setSelectedEvent((prev) =>
+          prev
+            ? {
+                ...prev,
+                participants: (prev.participants ?? []).map((p) =>
+                  p.id === inscriptionId ? { ...p, statut } : p
+                ),
+              }
+            : prev
+        );
+        refetch();
+      } catch {
+        /* silent */
+      } finally {
+        setUpdatingInscriptionId(null);
+      }
+    },
+    [updatingInscriptionId, refetch]
+  );
 
   const filteredClients = useMemo(() => {
     const q = clientSearch.trim().toLowerCase();
@@ -1136,6 +1205,8 @@ export default function CoachCalendar() {
                         key={inscription.id}
                         inscription={inscription}
                         onRemove={() => handleRemoveParticipant(inscription.id)}
+                        onStatusChange={(statut) => handleUpdateParticipantStatus(inscription.id, statut)}
+                        isUpdating={updatingInscriptionId === inscription.id}
                       />
                     ))
                   )}
@@ -1335,6 +1406,20 @@ export default function CoachCalendar() {
                 multiline
                 numberOfLines={2}
                 style={{ ...sheetInput, minHeight: 64, textAlignVertical: "top" }}
+              />
+            </View>
+          )}
+
+          {!isIndispoForm && createType === "collective" && (
+            <View style={{ marginBottom: 14 }}>
+              <Text style={fieldLabel}>Capacité max</Text>
+              <TextInput
+                value={capaciteMax}
+                onChangeText={setCapaciteMax}
+                placeholder="ex: 12"
+                placeholderTextColor="#333333"
+                keyboardType="numeric"
+                style={sheetInput}
               />
             </View>
           )}

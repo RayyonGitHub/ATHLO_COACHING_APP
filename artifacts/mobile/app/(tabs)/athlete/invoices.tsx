@@ -44,6 +44,16 @@ function formatDate(iso: string): string {
 function OrderRow({ order }: { order: Order }) {
   const [downloading, setDownloading] = useState(false);
   const articles = Array.isArray(order.articles) ? order.articles : [];
+  const articleTotal = articles.reduce(
+    (acc, a) =>
+      acc +
+      ((parseFloat(a.prix_unitaire ?? "0") || 0) * (a.quantite ?? 0)),
+    0
+  );
+  const orderTotal = parseFloat(order.montant_total) || 0;
+  const shippingFee =
+    order.shippingFee ?? Math.max(0, orderTotal - articleTotal);
+  const hasShippingLine = shippingFee > 0;
   const statut = STATUT_LABELS[order.statut] ?? {
     label: order.statut,
     color: "#6B7280",
@@ -109,9 +119,17 @@ function OrderRow({ order }: { order: Order }) {
         </View>
       ))}
 
+      {hasShippingLine && (
+        <View className="flex-row justify-between mt-1">
+          <Text className="text-gray-400 text-xs">Frais de livraison</Text>
+          <Text className="text-white text-xs font-semibold">
+            {shippingFee.toFixed(2)}€
+          </Text>
+        </View>
+      )}
       <View className="flex-row items-center justify-between mt-3 pt-3 border-t border-border">
         <Text className="text-primary font-black text-base">
-          {parseFloat(order.montant_total).toFixed(2)}€
+          {orderTotal.toFixed(2)}€
         </Text>
         <Pressable
           onPress={() => void downloadPDF()}

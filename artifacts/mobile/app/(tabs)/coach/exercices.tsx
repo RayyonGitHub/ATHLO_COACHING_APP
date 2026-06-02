@@ -10,6 +10,7 @@ import React, {
   useState,
 } from "react";
 import {
+  Alert,
   ActivityIndicator,
   FlatList,
   Pressable,
@@ -20,7 +21,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { createExercice, fetchExercices } from "@/lib/exercices-api";
+import { createExercice, deleteExercice, fetchExercices, updateExercice } from "@/lib/exercices-api";
 import type { Exercice, ExerciceCategorie } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
@@ -47,14 +48,18 @@ const CATEGORY_COLOR: Record<ExerciceCategorie, string> = {
 // Exercice card (2-column)
 // ---------------------------------------------------------------------------
 
-function ExerciceCard({ item }: { item: Exercice }) {
+function ExerciceCard({ item, onPress }: { item: Exercice; onPress: () => void }) {
   const color = CATEGORY_COLOR[item.categorie] ?? "#6B7280";
   const cat = CATEGORIES.find((c) => c.value === item.categorie);
 
   return (
-    <View
+    <Pressable
+      onPress={onPress}
       className="flex-1 bg-card border border-border rounded-2xl p-3 m-1"
-      style={{ borderTopWidth: 2, borderTopColor: color }}
+      style={({ pressed }) => [
+        { borderTopWidth: 2, borderTopColor: color },
+        pressed ? { backgroundColor: "#1A1A1A" } : null,
+      ]}
     >
       <Text style={{ fontSize: 22, marginBottom: 6 }}>{cat?.icon ?? "🏋️"}</Text>
       <Text className="text-white font-semibold text-sm" numberOfLines={2}>
@@ -73,7 +78,7 @@ function ExerciceCard({ item }: { item: Exercice }) {
           {cat?.label ?? item.categorie}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -98,6 +103,8 @@ export default function CoachExercices() {
     useState<ExerciceCategorie>("FORCE");
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [editingExercice, setEditingExercice] = useState<Exercice | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const sheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ["70%", "95%"], []);
@@ -140,10 +147,22 @@ export default function CoachExercices() {
     setUrlVideo("");
     setFormCategorie("FORCE");
     setFormError(null);
+    setEditingExercice(null);
     sheetRef.current?.expand();
   }, []);
 
-  const handleCreate = useCallback(async () => {
+  const openEdit = useCallback((item: Exercice) => {
+    setNom(item.nom ?? "");
+    setDescription(item.description ?? "");
+    setMuscle(item.muscle ?? "");
+    setUrlVideo(item.url_video ?? "");
+    setFormCategorie(item.categorie ?? "FORCE");
+    setFormError(null);
+    setEditingExercice(item);
+    sheetRef.current?.expand();
+  }, []);
+
+  const handleSave = useCallback(async () => {
     if (!nom.trim()) {
       setFormError("Le nom est requis.");
       return;
@@ -151,23 +170,57 @@ export default function CoachExercices() {
     setIsSaving(true);
     setFormError(null);
     try {
-      await createExercice({
+      const payload = {
         nom: nom.trim(),
         description: description.trim() || undefined,
         categorie: formCategorie,
         muscle: muscle.trim() || undefined,
         url_video: urlVideo.trim() || undefined,
-      });
+      };
+      if (editingExercice) {
+        await updateExercice(editingExercice.id, payload);
+      } else {
+        await createExercice(payload);
+      }
       sheetRef.current?.close();
       load();
     } catch (err) {
       setFormError(
-        (err as { message?: string })?.message ?? "Impossible de créer l'exercice."
+        (err as { message?: string })?.message ?? "Impossible de sauvegarder l'exercice."
       );
     } finally {
       setIsSaving(false);
     }
-  }, [nom, description, formCategorie, muscle, urlVideo, load]);
+  }, [nom, description, formCategorie, muscle, urlVideo, load, editingExercice]);
+
+  const handleDelete = useCallback(() => {
+    if (!editingExercice || isDeleting) return;
+    Alert.alert(
+      "Supprimer l'exercice",
+      "Cette action est définitive.",
+      [
+        { text: "Annuler", style: "cancel" },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: async () => {
+            setIsDeleting(true);
+            try {
+              await deleteExercice(editingExercice.id);
+              sheetRef.current?.close();
+              load();
+            } catch (err) {
+              setFormError(
+                (err as { message?: string })?.message ?? "Suppression impossible."
+              );
+            } finally {
+              setIsDeleting(false);
+            }
+          },
+        },
+      ]
+    );
+  }, [editingExercice, isDeleting, load]);
 
   const renderBackdrop = useCallback(
     (props: Parameters<typeof BottomSheetBackdrop>[0]) => (
@@ -287,7 +340,9 @@ export default function CoachExercices() {
           data={filtered}
           keyExtractor={(item) => String(item.id)}
           numColumns={2}
-          renderItem={({ item }) => <ExerciceCard item={item} />}
+          renderItem={({ item }) => (
+            <ExerciceCard item={item} onPress={() => openEdit(item)} />
+          )}
           contentContainerStyle={{
             paddingHorizontal: 20,
             paddingBottom: 100,
@@ -341,7 +396,7 @@ export default function CoachExercices() {
           contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}
         >
           <Text className="text-white font-black italic uppercase tracking-tighter text-xl mb-6">
-            NOUVEL EXERCICE
+            {editingExercice ? "MODIFIER L'EXERCICE" : "NOUVEL EXERCICE"}
           </Text>
 
           {formError && (
@@ -433,9 +488,9 @@ export default function CoachExercices() {
           </View>
 
           <Pressable
-            onPress={handleCreate}
-            disabled={isSaving}
-            className={`bg-primary rounded-xl py-4 items-center ${isSaving ? "opacity-60" : ""}`}
+            onPress={handleSave}
+            disabled={isSaving || isDeleting}
+            className={`bg-primary rounded-xl py-4 items-center ${isSaving || isDeleting ? "opacity-60" : ""}`}
             style={{ minHeight: 52, justifyContent: "center" }}
           >
             {isSaving ? (
@@ -445,10 +500,30 @@ export default function CoachExercices() {
                 className="text-white font-black uppercase text-sm text-center px-2"
                 style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
               >
-                Ajouter l'exercice
+                {editingExercice ? "Enregistrer" : "Ajouter l'exercice"}
               </Text>
             )}
           </Pressable>
+
+          {editingExercice && (
+            <Pressable
+              onPress={handleDelete}
+              disabled={isSaving || isDeleting}
+              className={`border border-red-700/40 rounded-xl py-4 items-center mt-3 ${isSaving || isDeleting ? "opacity-60" : ""}`}
+              style={{ minHeight: 52, justifyContent: "center" }}
+            >
+              {isDeleting ? (
+                <ActivityIndicator color="#EF4444" />
+              ) : (
+                <Text
+                  className="text-red-400 font-black uppercase text-sm text-center px-2"
+                  style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+                >
+                  Supprimer
+                </Text>
+              )}
+            </Pressable>
+          )}
         </BottomSheetScrollView>
       </BottomSheet>
     </SafeAreaView>

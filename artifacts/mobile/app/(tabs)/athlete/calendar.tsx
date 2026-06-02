@@ -2,7 +2,7 @@ import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import React, {
   useCallback,
   useEffect,
@@ -21,8 +21,9 @@ import { CalendarList } from "react-native-calendars";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Toast } from "@/components/Toast";
+import { useAuth } from "@/context/AuthContext";
 import { fetchAthleteCalendarSeances, reserverSeance, annulerReservation } from "@/lib/sessions-api";
-import type { SeanceDetail } from "@/lib/types";
+import type { AthleteProfile, SeanceDetail } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -154,6 +155,11 @@ interface ToastState {
 }
 
 export default function AthleteCalendar() {
+  const { profile } = useAuth();
+  const athlete = profile as AthleteProfile | null;
+  const creditsLeft = athlete?.seances_restantes ?? null;
+  const hasCredits = typeof creditsLeft === "number" ? creditsLeft > 0 : true;
+
   const [seances, setSeances] = useState<SeanceDetail[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -232,6 +238,10 @@ export default function AthleteCalendar() {
 
   const handleReserver = useCallback(async () => {
     if (!selectedSeance) return;
+    if (!hasCredits) {
+      showToast("Crédits épuisés. Renouvelez pour réserver.", "error");
+      return;
+    }
     setIsActing(true);
     try {
       await reserverSeance(selectedSeance.id);
@@ -246,7 +256,7 @@ export default function AthleteCalendar() {
     } finally {
       setIsActing(false);
     }
-  }, [selectedSeance, load, showToast]);
+  }, [selectedSeance, load, showToast, hasCredits]);
 
   const handleAnnuler = useCallback(async () => {
     if (!selectedSeance?.inscription_id) return;
@@ -286,7 +296,8 @@ export default function AthleteCalendar() {
     !isDone &&
     !isRatee &&
     selectedSeance.type === "collective" &&
-    !selectedSeance.inscription_id;
+    !selectedSeance.inscription_id &&
+    hasCredits;
   const canAnnuler =
     selectedSeance &&
     !isDone &&
@@ -450,6 +461,21 @@ export default function AthleteCalendar() {
                     </Text>
                   )}
                 </Pressable>
+              )}
+
+              {!hasCredits && selectedSeance && !isDone && !isRatee && (
+                <View className="bg-orange-900/20 border border-orange-700/50 rounded-xl px-4 py-3 mt-4">
+                  <Text className="text-orange-300 text-xs font-bold uppercase">Crédits épuisés</Text>
+                  <Text className="text-orange-200/80 text-xs mt-1">
+                    Renouvelez pour réserver une séance.
+                  </Text>
+                  <Pressable
+                    onPress={() => router.push("/(tabs)/athlete/topup")}
+                    className="bg-primary rounded-xl py-3 items-center mt-3"
+                  >
+                    <Text className="text-white font-black uppercase text-xs">Renouveler</Text>
+                  </Pressable>
+                </View>
               )}
 
               {canAnnuler && (

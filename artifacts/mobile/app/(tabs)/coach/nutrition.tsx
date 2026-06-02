@@ -2,6 +2,7 @@ import BottomSheet, { BottomSheetBackdrop, BottomSheetScrollView } from "@gorhom
 import { router } from "expo-router";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   ActivityIndicator,
   FlatList,
   Pressable,
@@ -13,7 +14,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useNutrition } from "@/hooks/useNutrition";
-import { createRecipe } from "@/lib/nutrition-api";
+import {
+  createRecipe,
+  deletePlan,
+  deleteRecipe,
+  updatePlanJson,
+  updateRecipe,
+} from "@/lib/nutrition-api";
 import type { NutritionPlan, Recipe, RecipeType } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
@@ -40,10 +47,10 @@ const TYPE_COLORS: Record<RecipeType, string> = {
 // Recipe card
 // ---------------------------------------------------------------------------
 
-function RecipeCard({ recipe }: { recipe: Recipe }) {
+function RecipeCard({ recipe, onPress }: { recipe: Recipe; onPress: () => void }) {
   const color = TYPE_COLORS[recipe.type] ?? "#6B7280";
   return (
-    <View className="bg-card border border-border rounded-2xl px-4 py-3 mb-2">
+    <Pressable onPress={onPress} className="bg-card border border-border rounded-2xl px-4 py-3 mb-2">
       <View className="flex-row items-start justify-between mb-2">
         <View className="flex-1 mr-3">
           <Text className="text-white font-semibold text-sm" numberOfLines={1}>
@@ -77,7 +84,7 @@ function RecipeCard({ recipe }: { recipe: Recipe }) {
           </View>
         ))}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -85,9 +92,9 @@ function RecipeCard({ recipe }: { recipe: Recipe }) {
 // Plan card
 // ---------------------------------------------------------------------------
 
-function PlanCard({ plan }: { plan: NutritionPlan }) {
+function PlanCard({ plan, onPress }: { plan: NutritionPlan; onPress: () => void }) {
   return (
-    <View className="bg-card border border-border rounded-2xl px-4 py-4 mb-3 flex-row items-center">
+    <Pressable onPress={onPress} className="bg-card border border-border rounded-2xl px-4 py-4 mb-3 flex-row items-center">
       <View className="w-12 h-12 rounded-xl bg-primary/10 items-center justify-center mr-4">
         <Text style={{ fontSize: 24 }}>🥗</Text>
       </View>
@@ -102,7 +109,7 @@ function PlanCard({ plan }: { plan: NutritionPlan }) {
           <Text className="text-primary font-bold text-xs">{plan.prix} €</Text>
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -155,6 +162,8 @@ export default function CoachNutrition() {
   // Create recipe sheet
   const sheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ["70%"], []);
+  const planSheetRef = useRef<BottomSheet>(null);
+  const planSnapPoints = useMemo(() => ["60%", "85%"], []);
   const [nom, setNom] = useState("");
   const [recipeType, setRecipeType] = useState<RecipeType>("Petit-déjeuner");
   const [calories, setCalories] = useState("");
@@ -162,6 +171,15 @@ export default function CoachNutrition() {
   const [glucides, setGlucides] = useState("");
   const [lipides, setLipides] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
+
+  const [editingPlan, setEditingPlan] = useState<NutritionPlan | null>(null);
+  const [planTitle, setPlanTitle] = useState("");
+  const [planDescription, setPlanDescription] = useState("");
+  const [planPrice, setPlanPrice] = useState("");
+  const [isSavingPlan, setIsSavingPlan] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
 
   const resetForm = () => {
     setNom("");
@@ -170,29 +188,141 @@ export default function CoachNutrition() {
     setProteines("");
     setGlucides("");
     setLipides("");
+    setFormError(null);
+    setEditingRecipe(null);
   };
 
-  async function handleCreateRecipe() {
+  async function handleSaveRecipe() {
     if (!nom.trim()) return;
     setIsSaving(true);
+    setFormError(null);
     try {
-      await createRecipe({
+      const payload = {
         nom: nom.trim(),
         type: recipeType,
         calories: calories ? parseInt(calories, 10) : 0,
         proteines: proteines ? parseInt(proteines, 10) : 0,
         glucides: glucides ? parseInt(glucides, 10) : 0,
         lipides: lipides ? parseInt(lipides, 10) : 0,
-      });
+      };
+      if (editingRecipe) {
+        await updateRecipe(editingRecipe.id, payload);
+      } else {
+        await createRecipe(payload);
+      }
       resetForm();
       sheetRef.current?.close();
       void refetch();
     } catch {
-      // stay open
+      setFormError("Impossible de sauvegarder la recette.");
     } finally {
       setIsSaving(false);
     }
   }
+
+  const handleDeleteRecipe = useCallback(() => {
+    if (!editingRecipe) return;
+    Alert.alert(
+      "Supprimer la recette",
+      "Cette action est définitive.",
+      [
+        { text: "Annuler", style: "cancel" },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: async () => {
+            setIsSaving(true);
+            try {
+              await deleteRecipe(editingRecipe.id);
+              resetForm();
+              sheetRef.current?.close();
+              void refetch();
+            } catch {
+              setFormError("Suppression impossible.");
+            } finally {
+              setIsSaving(false);
+            }
+          },
+        },
+      ]
+    );
+  }, [editingRecipe, refetch]);
+
+  const openEditRecipe = useCallback((recipe: Recipe) => {
+    setEditingRecipe(recipe);
+    setNom(recipe.nom ?? "");
+    setRecipeType(recipe.type ?? "Petit-déjeuner");
+    setCalories(String(recipe.calories ?? 0));
+    setProteines(String(recipe.proteines ?? 0));
+    setGlucides(String(recipe.glucides ?? 0));
+    setLipides(String(recipe.lipides ?? 0));
+    setFormError(null);
+    sheetRef.current?.expand();
+  }, []);
+
+  const openEditPlan = useCallback((plan: NutritionPlan) => {
+    setEditingPlan(plan);
+    setPlanTitle(plan.titre ?? "");
+    setPlanDescription(plan.description ?? "");
+    setPlanPrice(String(plan.prix ?? ""));
+    setPlanError(null);
+    planSheetRef.current?.expand();
+  }, []);
+
+  const handleSavePlan = useCallback(async () => {
+    if (!editingPlan) return;
+    if (!planTitle.trim()) {
+      setPlanError("Le titre est requis.");
+      return;
+    }
+    const priceValue = parseFloat(planPrice.replace(",", "."));
+    if (isNaN(priceValue)) {
+      setPlanError("Prix invalide.");
+      return;
+    }
+    setIsSavingPlan(true);
+    setPlanError(null);
+    try {
+      await updatePlanJson(editingPlan.id, {
+        titre: planTitle.trim(),
+        description: planDescription.trim(),
+        prix: priceValue,
+      });
+      planSheetRef.current?.close();
+      void refetch();
+    } catch {
+      setPlanError("Impossible de mettre a jour le plan.");
+    } finally {
+      setIsSavingPlan(false);
+    }
+  }, [editingPlan, planTitle, planDescription, planPrice, refetch]);
+
+  const handleDeletePlan = useCallback(() => {
+    if (!editingPlan) return;
+    Alert.alert(
+      "Supprimer le plan",
+      "Cette action est définitive.",
+      [
+        { text: "Annuler", style: "cancel" },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: async () => {
+            setIsSavingPlan(true);
+            try {
+              await deletePlan(editingPlan.id);
+              planSheetRef.current?.close();
+              void refetch();
+            } catch {
+              setPlanError("Suppression impossible.");
+            } finally {
+              setIsSavingPlan(false);
+            }
+          },
+        },
+      ]
+    );
+  }, [editingPlan, refetch]);
 
   const renderBackdrop = useCallback(
     (props: Parameters<typeof BottomSheetBackdrop>[0]) => (
@@ -275,7 +405,7 @@ export default function CoachNutrition() {
           <FlatList
             data={filteredRecipes}
             keyExtractor={(item) => String(item.id)}
-            renderItem={({ item }) => <RecipeCard recipe={item} />}
+            renderItem={({ item }) => <RecipeCard recipe={item} onPress={() => openEditRecipe(item)} />}
             contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 120 }}
             ListEmptyComponent={
               <View className="items-center py-16">
@@ -292,7 +422,7 @@ export default function CoachNutrition() {
         <FlatList
           data={plans}
           keyExtractor={(item) => String(item.id)}
-          renderItem={({ item }) => <PlanCard plan={item} />}
+          renderItem={({ item }) => <PlanCard plan={item} onPress={() => openEditPlan(item)} />}
           contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 120 }}
           ListEmptyComponent={
             <View className="items-center py-16">
@@ -310,6 +440,7 @@ export default function CoachNutrition() {
       <Pressable
         onPress={() => {
           if (activeTab === "recettes") {
+            resetForm();
             sheetRef.current?.expand();
           } else {
             router.push("/(tabs)/coach/nutrition/builder" as never);
@@ -347,8 +478,14 @@ export default function CoachNutrition() {
       >
         <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}>
           <Text className="text-white font-black italic uppercase tracking-tighter text-lg mb-5">
-            NOUVELLE RECETTE
+            {editingRecipe ? "MODIFIER LA RECETTE" : "NOUVELLE RECETTE"}
           </Text>
+
+          {formError && (
+            <View className="bg-red-900/40 border border-red-700 rounded-xl px-4 py-3 mb-4">
+              <Text className="text-red-400 text-sm">{formError}</Text>
+            </View>
+          )}
 
           {/* Nom */}
           <View className="mb-4">
@@ -429,7 +566,7 @@ export default function CoachNutrition() {
           </View>
 
           <Pressable
-            onPress={handleCreateRecipe}
+            onPress={handleSaveRecipe}
             disabled={!nom.trim() || isSaving}
             className={`bg-primary rounded-xl py-4 items-center ${
               !nom.trim() || isSaving ? "opacity-50" : ""
@@ -442,9 +579,148 @@ export default function CoachNutrition() {
                 className="text-white font-black uppercase text-sm text-center px-2"
                 style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
               >
-                CRÉER LA RECETTE
+                {editingRecipe ? "ENREGISTRER" : "CRÉER LA RECETTE"}
               </Text>
             )}
+          </Pressable>
+
+          {editingRecipe && (
+            <Pressable
+              onPress={handleDeleteRecipe}
+              disabled={isSaving}
+              className={`border border-red-700/40 rounded-xl py-4 items-center mt-3 ${
+                isSaving ? "opacity-50" : ""
+              }`}
+            >
+              <Text
+                className="text-red-400 font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
+                SUPPRIMER
+              </Text>
+            </Pressable>
+          )}
+        </BottomSheetScrollView>
+      </BottomSheet>
+
+      {/* Plan edit sheet */}
+      <BottomSheet
+        ref={planSheetRef}
+        index={-1}
+        snapPoints={planSnapPoints}
+        enablePanDownToClose
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{ backgroundColor: "#1E1E1E" }}
+        handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
+        keyboardBehavior="interactive"
+        keyboardBlurBehavior="restore"
+      >
+        <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}>
+          <Text className="text-white font-black italic uppercase tracking-tighter text-lg mb-5">
+            MODIFIER LE PLAN
+          </Text>
+
+          {planError && (
+            <View className="bg-red-900/40 border border-red-700 rounded-xl px-4 py-3 mb-4">
+              <Text className="text-red-400 text-sm">{planError}</Text>
+            </View>
+          )}
+
+          <View className="mb-4">
+            <Text className="text-gray-400 text-xs mb-1.5">Titre *</Text>
+            <TextInput
+              value={planTitle}
+              onChangeText={setPlanTitle}
+              placeholder="Titre"
+              placeholderTextColor="#6B7280"
+              style={{
+                backgroundColor: "#2D2D2D",
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                color: "#fff",
+                fontSize: 14,
+                borderWidth: 1,
+                borderColor: "#3D3D3D",
+              }}
+            />
+          </View>
+
+          <View className="mb-4">
+            <Text className="text-gray-400 text-xs mb-1.5">Description</Text>
+            <TextInput
+              value={planDescription}
+              onChangeText={setPlanDescription}
+              placeholder="Description"
+              placeholderTextColor="#6B7280"
+              multiline
+              numberOfLines={3}
+              style={{
+                backgroundColor: "#2D2D2D",
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                color: "#fff",
+                fontSize: 14,
+                borderWidth: 1,
+                borderColor: "#3D3D3D",
+                minHeight: 80,
+                textAlignVertical: "top",
+              }}
+            />
+          </View>
+
+          <View className="mb-6">
+            <Text className="text-gray-400 text-xs mb-1.5">Prix (€) *</Text>
+            <TextInput
+              value={planPrice}
+              onChangeText={setPlanPrice}
+              placeholder="0.00"
+              placeholderTextColor="#6B7280"
+              keyboardType="decimal-pad"
+              style={{
+                backgroundColor: "#2D2D2D",
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                color: "#fff",
+                fontSize: 14,
+                borderWidth: 1,
+                borderColor: "#3D3D3D",
+              }}
+            />
+          </View>
+
+          <Pressable
+            onPress={handleSavePlan}
+            disabled={isSavingPlan}
+            className={`bg-primary rounded-xl py-4 items-center ${isSavingPlan ? "opacity-50" : ""}`}
+          >
+            {isSavingPlan ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text
+                className="text-white font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
+                ENREGISTRER
+              </Text>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={handleDeletePlan}
+            disabled={isSavingPlan}
+            className={`border border-red-700/40 rounded-xl py-4 items-center mt-3 ${
+              isSavingPlan ? "opacity-50" : ""
+            }`}
+          >
+            <Text
+              className="text-red-400 font-black uppercase text-sm text-center px-2"
+              style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+            >
+              SUPPRIMER LE PLAN
+            </Text>
           </Pressable>
         </BottomSheetScrollView>
       </BottomSheet>

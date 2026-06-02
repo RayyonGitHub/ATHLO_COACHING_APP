@@ -168,6 +168,7 @@ export default function CheckoutScreen() {
             <StripePayButton
               cart={cart}
               cartTotal={cartTotal}
+              shippingFee={shippingFee}
               deliveryInfo={{ nom, adresse, ville, codePostal, telephone }}
               disabled={!isFormValid}
               clearCart={clearCart}

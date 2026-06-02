@@ -1,17 +1,28 @@
 import { Ionicons } from "@expo/vector-icons";
+import BottomSheet, {
+  BottomSheetBackdrop,
+  BottomSheetScrollView,
+} from "@gorhom/bottom-sheet";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   ActivityIndicator,
   Animated,
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { fetchClientDetail, fetchClientSeances } from "@/lib/clients-api";
+import {
+  deleteClient,
+  fetchClientDetail,
+  fetchClientSeances,
+  updateClient,
+} from "@/lib/clients-api";
 import { NIVEAU_ACTIVITE_LABELS } from "@/lib/types";
 import type { ClientDetail, SeanceDetail } from "@/lib/types";
 
@@ -250,8 +261,23 @@ export default function ClientDetailScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [editPrenom, setEditPrenom] = useState("");
+  const [editNom, setEditNom] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editTelephone, setEditTelephone] = useState("");
+  const [editObjectifs, setEditObjectifs] = useState("");
+  const [editEntrainement, setEditEntrainement] = useState("");
+  const [editPathologies, setEditPathologies] = useState("");
+  const [editTags, setEditTags] = useState("");
+  const [editSeances, setEditSeances] = useState("");
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const heroAnim = useRef(new Animated.Value(0)).current;
   const heroSlide = useRef(new Animated.Value(20)).current;
+  const editSheetRef = useRef<BottomSheet>(null);
+  const editSnapPoints = ["70%", "92%"]; 
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -283,6 +309,106 @@ export default function ClientDetailScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!client) return;
+    setEditPrenom(client.prenom ?? "");
+    setEditNom(client.nom ?? "");
+    setEditEmail(client.email ?? "");
+    setEditTelephone(client.telephone ?? "");
+    setEditObjectifs(client.objectifs_sportifs ?? "");
+    setEditEntrainement(client.type_entrainement ?? "");
+    setEditPathologies(client.pathologies_blessures ?? "");
+    setEditTags(client.tags ?? "");
+    setEditSeances(
+      client.seances_restantes != null ? String(client.seances_restantes) : ""
+    );
+  }, [client]);
+
+  const openEdit = useCallback(() => {
+    if (!client) return;
+    setEditError(null);
+    editSheetRef.current?.expand();
+  }, [client]);
+
+  const handleSave = useCallback(async () => {
+    if (!client) return;
+    if (!editPrenom.trim() || !editNom.trim() || !editEmail.trim()) {
+      setEditError("Prénom, nom et email sont requis.");
+      return;
+    }
+    setIsUpdating(true);
+    setEditError(null);
+    const seancesValue = parseInt(editSeances, 10);
+    try {
+      await updateClient(client.id, {
+        prenom: editPrenom.trim(),
+        nom: editNom.trim(),
+        email: editEmail.trim(),
+        telephone: editTelephone.trim() || undefined,
+        objectifs_sportifs: editObjectifs.trim() || undefined,
+        type_entrainement: editEntrainement.trim() || undefined,
+        pathologies_blessures: editPathologies.trim() || undefined,
+        tags: editTags.trim() || undefined,
+        seances_restantes: isNaN(seancesValue) ? undefined : seancesValue,
+      });
+      editSheetRef.current?.close();
+      load();
+    } catch (err) {
+      setEditError(
+        (err as { message?: string })?.message ?? "Impossible de sauvegarder."
+      );
+    } finally {
+      setIsUpdating(false);
+    }
+  }, [
+    client,
+    editPrenom,
+    editNom,
+    editEmail,
+    editTelephone,
+    editObjectifs,
+    editEntrainement,
+    editPathologies,
+    editTags,
+    editSeances,
+    load,
+  ]);
+
+  const handleDelete = useCallback(() => {
+    if (!client || isDeleting) return;
+    Alert.alert(
+      "Supprimer le client",
+      "Cette action supprimera définitivement le client et ses séances.",
+      [
+        { text: "Annuler", style: "cancel" },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: async () => {
+            setIsDeleting(true);
+            try {
+              await deleteClient(client.id);
+              router.push("/(tabs)/coach/clients" as never);
+            } catch (err) {
+              setEditError(
+                (err as { message?: string })?.message ?? "Suppression impossible."
+              );
+            } finally {
+              setIsDeleting(false);
+            }
+          },
+        },
+      ]
+    );
+  }, [client, isDeleting]);
+
+  const renderBackdrop = useCallback(
+    (props: Parameters<typeof BottomSheetBackdrop>[0]) => (
+      <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} opacity={0.6} />
+    ),
+    []
+  );
 
   const fullName = client
     ? `${client.prenom} ${client.nom}`.trim()
@@ -349,6 +475,12 @@ export default function ClientDetailScreen() {
         >
           {fullName || "CLIENT"}
         </Text>
+
+        {client && (
+          <Pressable onPress={openEdit} hitSlop={8}>
+            <Ionicons name="create-outline" size={20} color="#FF6B00" />
+          </Pressable>
+        )}
       </View>
 
       {/* ─── States ──────────────────────────────────────────────────────── */}
@@ -598,6 +730,186 @@ export default function ClientDetailScreen() {
           )}
         </ScrollView>
       ) : null}
+
+      {/* ─── Edit BottomSheet ───────────────────────────────────────── */}
+      <BottomSheet
+        ref={editSheetRef}
+        index={-1}
+        snapPoints={editSnapPoints}
+        enablePanDownToClose
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{ backgroundColor: "#0E0E0E" }}
+        handleIndicatorStyle={{ backgroundColor: "#2D2D2D" }}
+        keyboardBehavior="interactive"
+        keyboardBlurBehavior="restore"
+      >
+        <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}>
+          <Text className="text-white font-black italic uppercase tracking-tighter text-lg mb-5">
+            MODIFIER LE CLIENT
+          </Text>
+
+          {editError && (
+            <View className="bg-red-900/40 border border-red-700 rounded-xl px-4 py-3 mb-4">
+              <Text className="text-red-400 text-sm">{editError}</Text>
+            </View>
+          )}
+
+          <View style={{ flexDirection: "row", gap: 10, marginBottom: 12 }}>
+            <View style={{ flex: 1 }}>
+              <Text className="text-gray-400 text-xs mb-1.5">Prénom *</Text>
+              <TextInput
+                value={editPrenom}
+                onChangeText={setEditPrenom}
+                placeholder="Prénom"
+                placeholderTextColor="#6B7280"
+                style={inputStyle}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text className="text-gray-400 text-xs mb-1.5">Nom *</Text>
+              <TextInput
+                value={editNom}
+                onChangeText={setEditNom}
+                placeholder="Nom"
+                placeholderTextColor="#6B7280"
+                style={inputStyle}
+              />
+            </View>
+          </View>
+
+          <View className="mb-3">
+            <Text className="text-gray-400 text-xs mb-1.5">Email *</Text>
+            <TextInput
+              value={editEmail}
+              onChangeText={setEditEmail}
+              placeholder="email"
+              placeholderTextColor="#6B7280"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              style={inputStyle}
+            />
+          </View>
+
+          <View className="mb-3">
+            <Text className="text-gray-400 text-xs mb-1.5">Téléphone</Text>
+            <TextInput
+              value={editTelephone}
+              onChangeText={setEditTelephone}
+              placeholder="Téléphone"
+              placeholderTextColor="#6B7280"
+              keyboardType="phone-pad"
+              style={inputStyle}
+            />
+          </View>
+
+          <View className="mb-3">
+            <Text className="text-gray-400 text-xs mb-1.5">Séances restantes</Text>
+            <TextInput
+              value={editSeances}
+              onChangeText={setEditSeances}
+              placeholder="0"
+              placeholderTextColor="#6B7280"
+              keyboardType="numeric"
+              style={inputStyle}
+            />
+          </View>
+
+          <View className="mb-3">
+            <Text className="text-gray-400 text-xs mb-1.5">Objectifs sportifs</Text>
+            <TextInput
+              value={editObjectifs}
+              onChangeText={setEditObjectifs}
+              placeholder="Objectifs"
+              placeholderTextColor="#6B7280"
+              multiline
+              numberOfLines={2}
+              style={{ ...inputStyle, minHeight: 64, textAlignVertical: "top" }}
+            />
+          </View>
+
+          <View className="mb-3">
+            <Text className="text-gray-400 text-xs mb-1.5">Type d'entraînement</Text>
+            <TextInput
+              value={editEntrainement}
+              onChangeText={setEditEntrainement}
+              placeholder="Type d'entraînement"
+              placeholderTextColor="#6B7280"
+              style={inputStyle}
+            />
+          </View>
+
+          <View className="mb-3">
+            <Text className="text-gray-400 text-xs mb-1.5">Pathologies / blessures</Text>
+            <TextInput
+              value={editPathologies}
+              onChangeText={setEditPathologies}
+              placeholder="Pathologies"
+              placeholderTextColor="#6B7280"
+              multiline
+              numberOfLines={2}
+              style={{ ...inputStyle, minHeight: 64, textAlignVertical: "top" }}
+            />
+          </View>
+
+          <View className="mb-5">
+            <Text className="text-gray-400 text-xs mb-1.5">Tags</Text>
+            <TextInput
+              value={editTags}
+              onChangeText={setEditTags}
+              placeholder="Tags"
+              placeholderTextColor="#6B7280"
+              style={inputStyle}
+            />
+          </View>
+
+          <Pressable
+            onPress={handleSave}
+            disabled={isUpdating || isDeleting}
+            className={`bg-primary rounded-xl py-4 items-center ${isUpdating || isDeleting ? "opacity-60" : ""}`}
+            style={{ minHeight: 52, justifyContent: "center" }}
+          >
+            {isUpdating ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text
+                className="text-white font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
+                Enregistrer
+              </Text>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={handleDelete}
+            disabled={isUpdating || isDeleting}
+            className={`border border-red-700/40 rounded-xl py-4 items-center mt-3 ${isUpdating || isDeleting ? "opacity-60" : ""}`}
+            style={{ minHeight: 52, justifyContent: "center" }}
+          >
+            {isDeleting ? (
+              <ActivityIndicator color="#EF4444" />
+            ) : (
+              <Text
+                className="text-red-400 font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
+                Supprimer le client
+              </Text>
+            )}
+          </Pressable>
+        </BottomSheetScrollView>
+      </BottomSheet>
     </SafeAreaView>
   );
 }
+
+const inputStyle = {
+  backgroundColor: "#2D2D2D",
+  borderRadius: 12,
+  paddingHorizontal: 12,
+  paddingVertical: 12,
+  color: "#fff",
+  fontSize: 14,
+  borderWidth: 1,
+  borderColor: "#3D3D3D",
+} as const;

@@ -12,3 +12,14 @@ export function createExercice(
 ): Promise<Exercice> {
   return api.post<Exercice>("/api/exercices/", data);
 }
+
+export function updateExercice(
+  id: number,
+  data: Partial<Omit<Exercice, "id">>
+): Promise<Exercice> {
+  return api.patch<Exercice>(`/api/exercices/${id}/`, data);
+}
+
+export function deleteExercice(id: number): Promise<void> {
+  return api.delete<void>(`/api/exercices/${id}/`);
+}

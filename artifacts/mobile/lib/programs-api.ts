@@ -13,6 +13,17 @@ export function createProgramme(data: {
   return api.post<Programme>("/api/programmes/", data);
 }
 
+export function updateProgramme(
+  id: number,
+  data: { titre?: string; description?: string; athlete?: number | null }
+): Promise<Programme> {
+  return api.patch<Programme>(`/api/programmes/${id}/`, data);
+}
+
+export function deleteProgramme(id: number): Promise<void> {
+  return api.delete<void>(`/api/programmes/${id}/`);
+}
+
 export function fetchProgrammeDetail(id: number): Promise<ProgrammeDetail> {
   return api.get<ProgrammeDetail>(`/api/programmes/${id}/`).then((p) => ({
     ...p,

@@ -15,9 +15,10 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { useAuth } from "@/context/AuthContext";
 import { recordPerformance } from "@/lib/integrations-api";
 import { fetchSeanceDetail } from "@/lib/programs-api";
-import type { SeanceDetail, SeanceExercice, SeanceExerciceItem } from "@/lib/types";
+import type { AthleteProfile, SeanceDetail, SeanceExercice, SeanceExerciceItem } from "@/lib/types";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -158,7 +159,7 @@ function VictoryScreen({ exercises, weights, durationSec, onSave, isSaving, save
       </Pressable>
 
       <Pressable onPress={() => router.back()} className="py-3 w-full items-center">
-        <Text className="text-gray-500 text-sm">Passer sans sauvegarder</Text>
+        <Text className="text-gray-500 text-sm">Clôturer la séance</Text>
       </Pressable>
     </View>
   );
@@ -167,6 +168,10 @@ function VictoryScreen({ exercises, weights, durationSec, onSave, isSaving, save
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function WorkoutScreen() {
+  const { profile } = useAuth();
+  const athlete = profile as AthleteProfile | null;
+  const creditsLeft = athlete?.seances_restantes ?? null;
+  const hasCredits = typeof creditsLeft === "number" ? creditsLeft > 0 : true;
   const { seanceId } = useLocalSearchParams<{ seanceId: string }>();
   const [seance, setSeance] = useState<SeanceDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -460,9 +465,24 @@ export default function WorkoutScreen() {
                     <Text className="text-gray-600 text-xs">{ex.series}×{ex.reps}</Text>
                   </View>
                 ))}
+                {!hasCredits && (
+                  <View className="bg-orange-900/20 border border-orange-700/50 rounded-xl px-4 py-3 mt-2">
+                    <Text className="text-orange-300 text-xs font-bold uppercase">Crédits épuisés</Text>
+                    <Text className="text-orange-200/80 text-xs mt-1">
+                      Renouvelez pour démarrer votre séance.
+                    </Text>
+                    <Pressable
+                      onPress={() => router.push("/(tabs)/athlete/topup")}
+                      className="bg-primary rounded-xl py-3 items-center mt-3"
+                    >
+                      <Text className="text-white font-black uppercase text-xs">Renouveler</Text>
+                    </Pressable>
+                  </View>
+                )}
                 <Pressable
                   onPress={startWorkout}
-                  className="bg-primary rounded-2xl py-4 items-center mt-4 mb-4"
+                  disabled={!hasCredits}
+                  className={`bg-primary rounded-2xl py-4 items-center mt-4 mb-4 ${!hasCredits ? "opacity-50" : ""}`}
                 >
                   <Text
                     className="text-white font-black uppercase text-sm text-center px-2"

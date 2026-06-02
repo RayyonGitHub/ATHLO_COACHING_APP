@@ -59,7 +59,8 @@ export default function RegisterScreen() {
   // Step 1
   const [step, setStep] = useState(1);
   const [role, setRole] = useState<Role>("prospect");
-  const [fullName, setFullName] = useState("");
+  const [prenom, setPrenom] = useState("");
+  const [nom, setNom] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -112,7 +113,7 @@ export default function RegisterScreen() {
   // ---------------------------------------------------------------------------
 
   function handleStep1() {
-    if (!fullName.trim() || !email.trim() || !password.trim()) {
+    if (!prenom.trim() || !nom.trim() || !email.trim() || !password.trim()) {
       setError("Veuillez remplir tous les champs.");
       return;
     }
@@ -148,7 +149,8 @@ export default function RegisterScreen() {
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           password,
-          fullName: fullName.trim(),
+          first_name: prenom.trim(),
+          last_name: nom.trim(),
           role,
           ...(role === "coach" && {
             specialite: specialite.trim(),
@@ -292,10 +294,14 @@ export default function RegisterScreen() {
                   </View>
                 </View>
 
-                {/* Name */}
+                {/* First / last name */}
                 <View style={{ marginBottom: 14 }}>
-                  <FieldLabel label="Nom complet" required />
-                  <TextInput value={fullName} onChangeText={setFullName} placeholder="Jean Dupont" placeholderTextColor="#4B5563" style={fieldStyle} autoCapitalize="words" />
+                  <FieldLabel label="Prénom" required />
+                  <TextInput value={prenom} onChangeText={setPrenom} placeholder="Jean" placeholderTextColor="#4B5563" style={fieldStyle} autoCapitalize="words" />
+                </View>
+                <View style={{ marginBottom: 14 }}>
+                  <FieldLabel label="Nom" required />
+                  <TextInput value={nom} onChangeText={setNom} placeholder="Dupont" placeholderTextColor="#4B5563" style={fieldStyle} autoCapitalize="words" />
                 </View>
 
                 {/* Email */}

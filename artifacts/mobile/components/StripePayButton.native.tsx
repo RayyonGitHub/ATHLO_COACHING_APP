@@ -16,6 +16,7 @@ interface DeliveryInfo {
 interface Props {
   cart: CartItem[];
   cartTotal: number;
+  shippingFee: number;
   deliveryInfo: DeliveryInfo;
   disabled: boolean;
   clearCart: () => void;
@@ -26,6 +27,7 @@ interface Props {
 export function StripePayButton({
   cart,
   cartTotal,
+  shippingFee,
   deliveryInfo,
   disabled,
   clearCart,
@@ -38,7 +40,7 @@ export function StripePayButton({
   const handlePay = useCallback(async () => {
     setIsLoading(true);
     try {
-      const { clientSecret } = await createPaymentIntent(cart);
+      const { clientSecret } = await createPaymentIntent(cart, shippingFee);
 
       const { error: initError } = await initPaymentSheet({
         paymentIntentClientSecret: clientSecret,
@@ -81,6 +83,7 @@ export function StripePayButton({
     }
   }, [
     cart,
+    shippingFee,
     deliveryInfo,
     initPaymentSheet,
     presentPaymentSheet,

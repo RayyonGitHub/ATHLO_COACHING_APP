@@ -35,6 +35,7 @@ export function updateSeance(
     heure_debut: string;
     heure_fin: string;
     est_completee: boolean;
+    capacite_max: number;
   }>
 ): Promise<CalendarEvent> {
   return api.patch(`/api/seances/${id}/`, data);

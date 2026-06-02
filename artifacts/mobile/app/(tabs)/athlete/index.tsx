@@ -98,10 +98,16 @@ function SessionHeroCard({
   seance,
   now,
   onMissed,
+  canUseCredits,
+  onTopUp,
+  creditsLeft,
 }: {
   seance: SeanceDetail | null;
   now: Date;
   onMissed: (id: number) => void;
+  canUseCredits: boolean;
+  onTopUp: () => void;
+  creditsLeft?: number | null;
 }) {
   if (!seance) {
     return (
@@ -117,6 +123,7 @@ function SessionHeroCard({
 
   const { isToday, canStart, isMissed } = checkSessionStatus(seance, now);
   const days = daysUntil(seance.jour_prevu);
+  const isBlocked = canStart && !canUseCredits;
 
   const borderColor = canStart ? "#FF6B00" : isMissed ? "#6B7280" : "#6366F1";
 
@@ -176,7 +183,7 @@ function SessionHeroCard({
       </View>
 
       {/* CTA */}
-      {canStart && (
+      {canStart && !isBlocked && (
         <Pressable
           onPress={() => router.push(`/(tabs)/athlete/workout/${seance.id}` as never)}
           className="bg-primary rounded-xl py-3.5 items-center"
@@ -200,6 +207,29 @@ function SessionHeroCard({
             </Text>
           </View>
         </Pressable>
+      )}
+
+      {isBlocked && (
+        <View>
+          <View className="bg-orange-900/20 border border-orange-700/50 rounded-xl px-4 py-3 mb-3">
+            <Text className="text-orange-300 text-xs font-bold uppercase">Crédits épuisés</Text>
+            <Text className="text-orange-200/80 text-xs mt-1">
+              Vous n'avez plus de séance disponible{typeof creditsLeft === "number" ? ` (reste ${creditsLeft}).` : "."}
+            </Text>
+          </View>
+          <Pressable
+            onPress={onTopUp}
+            className="bg-primary rounded-xl py-3.5 items-center"
+            style={{ minHeight: 48, justifyContent: "center" }}
+          >
+            <Text
+              className="text-white font-black uppercase text-sm text-center px-2"
+              style={{ flexShrink: 1, lineHeight: 18 }}
+            >
+              Renouveler maintenant
+            </Text>
+          </Pressable>
+        </View>
       )}
 
       {isMissed && (
@@ -360,6 +390,8 @@ export default function AthleteDashboard() {
 
   const firstName = athlete?.prenom?.trim() || user?.name?.split(" ")[0] || "ATHLÈTE";
   const isProfileIncomplete = !athlete?.prenom?.trim() || !athlete?.nom?.trim();
+  const creditsLeft = athlete?.seances_restantes ?? null;
+  const hasCredits = typeof creditsLeft === "number" ? creditsLeft > 0 : true;
 
   const timeStr = now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
@@ -506,8 +538,28 @@ export default function AthleteDashboard() {
               seance={prochaineSeance ?? null}
               now={now}
               onMissed={handleMissed}
+              canUseCredits={hasCredits}
+              onTopUp={() => router.push("/(tabs)/athlete/topup")}
+              creditsLeft={creditsLeft}
             />
           )}
+
+          <Pressable
+            onPress={() => router.push("/(tabs)/athlete/topup")}
+            className="flex-row items-center bg-card border border-border rounded-2xl px-4 py-3 mb-6"
+          >
+            <View className="flex-1">
+              <Text className="text-white font-black italic uppercase tracking-tighter text-sm">
+                Renouveler mes séances
+              </Text>
+              <Text className="text-gray-500 text-xs mt-1">
+                {typeof creditsLeft === "number"
+                  ? `Crédits restants : ${creditsLeft}`
+                  : "Acheter une séance, un pack ou un abonnement"}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#FF6B00" />
+          </Pressable>
 
           {/* Objectifs */}
           <SectionHeader title="OBJECTIFS" />

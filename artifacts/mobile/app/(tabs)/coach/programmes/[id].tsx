@@ -7,6 +7,7 @@ import BottomSheet, {
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
+import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, {
   useCallback,
@@ -16,6 +17,7 @@ import React, {
   useState,
 } from "react";
 import {
+  Alert,
   ActivityIndicator,
   FlatList,
   Platform,
@@ -28,7 +30,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { fetchClients } from "@/lib/clients-api";
-import { createSeance, fetchProgrammeDetail, planifierSeance } from "@/lib/programs-api";
+import {
+  createSeance,
+  deleteProgramme,
+  fetchProgrammeDetail,
+  planifierSeance,
+  updateProgramme,
+} from "@/lib/programs-api";
 import { addParticipant } from "@/lib/sessions-api";
 import type { Client, ProgrammeDetail, SeanceDetail } from "@/lib/types";
 
@@ -294,12 +302,22 @@ export default function ProgrammeDetailScreen() {
   const [addParticipantError, setAddParticipantError] = useState<string | null>(null);
   const addingRef = useRef(false);
 
+  const [editTitre, setEditTitre] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editClientId, setEditClientId] = useState<number | null>(null);
+  const [editSearch, setEditSearch] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isUpdatingProgramme, setIsUpdatingProgramme] = useState(false);
+  const [isDeletingProgramme, setIsDeletingProgramme] = useState(false);
+
   const sheetRef = useRef<BottomSheet>(null);
   const createSheetRef = useRef<BottomSheet>(null);
   const inscriptionSheetRef = useRef<BottomSheet>(null);
+  const programmeSheetRef = useRef<BottomSheet>(null);
   const snapPoints = useMemo(() => ["55%", "75%"], []);
   const createSnapPoints = useMemo(() => ["50%", "70%"], []);
   const inscriptionSnapPoints = useMemo(() => ["60%", "90%"], []);
+  const programmeSnapPoints = useMemo(() => ["60%", "90%"], []);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -403,6 +421,77 @@ export default function ProgrammeDetailScreen() {
     }
   }, [inscriptionSeance]);
 
+  const openProgrammeSheet = useCallback(async () => {
+    if (!programme) return;
+    setEditTitre(programme.titre ?? "");
+    setEditDescription(programme.description ?? "");
+    setEditClientId(programme.athlete?.id ?? null);
+    setEditSearch("");
+    setEditError(null);
+    if (clients.length === 0) {
+      try {
+        const data = await fetchClients();
+        setClients(data);
+      } catch {
+        /* ignore */
+      }
+    }
+    programmeSheetRef.current?.expand();
+  }, [programme, clients]);
+
+  const handleUpdateProgramme = useCallback(async () => {
+    if (!programme) return;
+    if (!editTitre.trim()) {
+      setEditError("Le titre est requis.");
+      return;
+    }
+    setIsUpdatingProgramme(true);
+    setEditError(null);
+    try {
+      await updateProgramme(programme.id, {
+        titre: editTitre.trim(),
+        description: editDescription.trim() || undefined,
+        athlete: editClientId,
+      });
+      programmeSheetRef.current?.close();
+      load();
+    } catch (err) {
+      setEditError(
+        (err as { message?: string })?.message ?? "Impossible de mettre à jour."
+      );
+    } finally {
+      setIsUpdatingProgramme(false);
+    }
+  }, [programme, editTitre, editDescription, editClientId, load]);
+
+  const handleDeleteProgramme = useCallback(() => {
+    if (!programme || isDeletingProgramme) return;
+    Alert.alert(
+      "Supprimer le programme",
+      "Toutes les séances associées seront supprimées.",
+      [
+        { text: "Annuler", style: "cancel" },
+        {
+          text: "Supprimer",
+          style: "destructive",
+          onPress: async () => {
+            setIsDeletingProgramme(true);
+            try {
+              await deleteProgramme(programme.id);
+              router.push("/(tabs)/coach/programmes" as never);
+            } catch (err) {
+              setEditError(
+                (err as { message?: string })?.message ?? "Suppression impossible."
+              );
+            } finally {
+              setIsDeletingProgramme(false);
+            }
+          },
+        },
+      ]
+    );
+  }, [programme, isDeletingProgramme]);
+
   const filteredClients = useMemo(() => {
     const q = clientSearch.trim().toLowerCase();
     if (!q) return clients;
@@ -413,6 +502,17 @@ export default function ProgrammeDetailScreen() {
         c.email?.toLowerCase().includes(q)
     );
   }, [clients, clientSearch]);
+
+  const filteredEditClients = useMemo(() => {
+    const q = editSearch.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter(
+      (c) =>
+        c.prenom?.toLowerCase().includes(q) ||
+        c.nom?.toLowerCase().includes(q) ||
+        c.email?.toLowerCase().includes(q)
+    );
+  }, [clients, editSearch]);
 
   const renderBackdrop = useCallback(
     (props: Parameters<typeof BottomSheetBackdrop>[0]) => (
@@ -443,6 +543,11 @@ export default function ProgrammeDetailScreen() {
         >
           {programme?.titre ?? "PROGRAMME"}
         </Text>
+        {programme && (
+          <Pressable onPress={openProgrammeSheet} hitSlop={10}>
+            <Ionicons name="create-outline" size={20} color="#FF6B00" />
+          </Pressable>
+        )}
       </View>
 
       {isLoading ? (
@@ -745,6 +850,157 @@ export default function ProgrammeDetailScreen() {
             </View>
           }
         />
+      </BottomSheet>
+
+      {/* Modifier programme BottomSheet */}
+      <BottomSheet
+        ref={programmeSheetRef}
+        index={-1}
+        snapPoints={programmeSnapPoints}
+        enablePanDownToClose
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{ backgroundColor: "#1E1E1E" }}
+        handleIndicatorStyle={{ backgroundColor: "#6B7280" }}
+        keyboardBehavior="interactive"
+        keyboardBlurBehavior="restore"
+      >
+        <BottomSheetScrollView
+          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 40 }}
+        >
+          <Text className="text-white font-black italic uppercase tracking-tighter text-lg mb-5">
+            MODIFIER LE PROGRAMME
+          </Text>
+
+          {editError && (
+            <View className="bg-red-900/40 border border-red-700 rounded-xl px-4 py-3 mb-4">
+              <Text className="text-red-400 text-sm">{editError}</Text>
+            </View>
+          )}
+
+          <View className="mb-4">
+            <Text className="text-gray-400 text-xs mb-1.5">Titre *</Text>
+            <TextInput
+              value={editTitre}
+              onChangeText={setEditTitre}
+              placeholder="Titre du programme"
+              placeholderTextColor="#6B7280"
+              style={{
+                backgroundColor: "#2D2D2D",
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 12,
+                color: "#fff",
+                fontSize: 14,
+                borderWidth: 1,
+                borderColor: "#3D3D3D",
+              }}
+            />
+          </View>
+
+          <View className="mb-4">
+            <Text className="text-gray-400 text-xs mb-1.5">Description</Text>
+            <TextInput
+              value={editDescription}
+              onChangeText={setEditDescription}
+              placeholder="Description"
+              placeholderTextColor="#6B7280"
+              multiline
+              numberOfLines={3}
+              style={{
+                backgroundColor: "#2D2D2D",
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 12,
+                color: "#fff",
+                fontSize: 14,
+                borderWidth: 1,
+                borderColor: "#3D3D3D",
+                minHeight: 80,
+                textAlignVertical: "top",
+              }}
+            />
+          </View>
+
+          <Text className="text-gray-400 text-xs mb-2">Athlète assigné</Text>
+          <View style={{ marginBottom: 10 }}>
+            <TextInput
+              value={editSearch}
+              onChangeText={setEditSearch}
+              placeholder="Rechercher un client…"
+              placeholderTextColor="#6B7280"
+              style={{
+                backgroundColor: "#2D2D2D",
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                color: "#fff",
+                fontSize: 14,
+                borderWidth: 1,
+                borderColor: "#3D3D3D",
+                marginBottom: 8,
+              }}
+            />
+            <Pressable
+              onPress={() => setEditClientId(null)}
+              className="flex-row items-center bg-card border border-border rounded-xl px-3 py-2 mb-2"
+            >
+              <Text className="text-gray-400 text-sm">Aucun athlète</Text>
+              {editClientId === null && (
+                <Ionicons name="checkmark" size={16} color="#FF6B00" style={{ marginLeft: "auto" }} />
+              )}
+            </Pressable>
+            {filteredEditClients.map((client) => (
+              <Pressable
+                key={client.id}
+                onPress={() => setEditClientId(client.id)}
+                className="flex-row items-center bg-card border border-border rounded-xl px-3 py-2 mb-2"
+              >
+                <Text className="text-white text-sm flex-1">
+                  {client.prenom} {client.nom}
+                </Text>
+                {editClientId === client.id && (
+                  <Ionicons name="checkmark" size={16} color="#FF6B00" />
+                )}
+              </Pressable>
+            ))}
+          </View>
+
+          <Pressable
+            onPress={handleUpdateProgramme}
+            disabled={isUpdatingProgramme || isDeletingProgramme}
+            className={`bg-primary rounded-xl py-4 items-center ${isUpdatingProgramme || isDeletingProgramme ? "opacity-60" : ""}`}
+            style={{ minHeight: 52, justifyContent: "center" }}
+          >
+            {isUpdatingProgramme ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text
+                className="text-white font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
+                Enregistrer
+              </Text>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={handleDeleteProgramme}
+            disabled={isUpdatingProgramme || isDeletingProgramme}
+            className={`border border-red-700/40 rounded-xl py-4 items-center mt-3 ${isUpdatingProgramme || isDeletingProgramme ? "opacity-60" : ""}`}
+            style={{ minHeight: 52, justifyContent: "center" }}
+          >
+            {isDeletingProgramme ? (
+              <ActivityIndicator color="#EF4444" />
+            ) : (
+              <Text
+                className="text-red-400 font-black uppercase text-sm text-center px-2"
+                style={{ width: "100%", flexShrink: 1, lineHeight: 18 }}
+              >
+                Supprimer le programme
+              </Text>
+            )}
+          </Pressable>
+        </BottomSheetScrollView>
       </BottomSheet>
     </SafeAreaView>
   );

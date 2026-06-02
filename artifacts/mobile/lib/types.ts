@@ -20,6 +20,7 @@ export interface Salle {
   nom: string;
   adresse: string;
   ville: string;
+  distance_km?: number | null;
 }
 
 export interface CoachProfile {
@@ -64,6 +65,7 @@ export interface AthleteProfile {
   type_entrainement: string;
   notifications_activees?: boolean;
   seances_restantes: number;
+  coach?: number | null;
 }
 
 export interface StravaStatus {
@@ -575,6 +577,7 @@ export interface Order {
   offre_label?: string;
   date_commande: string;
   montant_total: string;
+  shippingFee?: number;
   statut: OrderStatut;
   articles: OrderArticle[];
   facture?: { pdf_file?: string | null } | null;

@@ -9,6 +9,17 @@ export function fetchClientDetail(id: number): Promise<ClientDetail> {
   return api.get<ClientDetail>(`/api/clients/${id}/`);
 }
 
+export function updateClient(
+  id: number,
+  data: Partial<ClientDetail>
+): Promise<ClientDetail> {
+  return api.patch<ClientDetail>(`/api/clients/${id}/`, data);
+}
+
+export function deleteClient(id: number): Promise<void> {
+  return api.delete<void>(`/api/clients/${id}/`);
+}
+
 export function createClient(data: CreateClientPayload): Promise<Client> {
   return api.post<Client>("/api/clients/", { ...data, platform: "mobile" });
 }

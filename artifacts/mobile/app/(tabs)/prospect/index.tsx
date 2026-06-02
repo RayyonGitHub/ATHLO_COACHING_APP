@@ -4,7 +4,7 @@ import BottomSheet, {
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import * as Location from "expo-location";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import React, {
   useCallback,
   useEffect,
@@ -249,33 +249,64 @@ function CoachCardItem({ coach }: { coach: CoachCard }) {
         <Text style={{ color: "#9CA3AF", fontSize: 13 }}>
           {minTarif != null ? `À partir de ${minTarif}€` : "Tarifs sur demande"}
         </Text>
-        <Pressable
-          onPress={() =>
-            router.push(`/(tabs)/prospect/checkout?coachId=${coach.id}`)
-          }
-          style={{
-            backgroundColor: "#FF6B00",
-            borderRadius: 10,
-            paddingHorizontal: 16,
-            paddingVertical: 9,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 5,
-          }}
-        >
-          <Ionicons name="flash" size={12} color="#fff" />
-          <Text
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Pressable
+            onPress={() =>
+              router.push(`/(tabs)/prospect/devis?coachId=${coach.id}`)
+            }
             style={{
-              color: "#fff",
-              fontWeight: "900",
-              fontSize: 12,
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
+              backgroundColor: "#1A1A1A",
+              borderRadius: 10,
+              paddingHorizontal: 14,
+              paddingVertical: 9,
+              borderWidth: 1,
+              borderColor: "#2D2D2D",
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
             }}
           >
-            S'inscrire
-          </Text>
-        </Pressable>
+            <Ionicons name="mail-outline" size={12} color="#9CA3AF" />
+            <Text
+              style={{
+                color: "#9CA3AF",
+                fontWeight: "800",
+                fontSize: 11,
+                textTransform: "uppercase",
+                letterSpacing: 0.5,
+              }}
+            >
+              Devis
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() =>
+              router.push(`/(tabs)/prospect/checkout?coachId=${coach.id}`)
+            }
+            style={{
+              backgroundColor: "#FF6B00",
+              borderRadius: 10,
+              paddingHorizontal: 16,
+              paddingVertical: 9,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
+            }}
+          >
+            <Ionicons name="flash" size={12} color="#fff" />
+            <Text
+              style={{
+                color: "#fff",
+                fontWeight: "900",
+                fontSize: 12,
+                textTransform: "uppercase",
+                letterSpacing: 0.5,
+              }}
+            >
+              S'inscrire
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -299,13 +330,20 @@ const sectionLabel = {
 // ---------------------------------------------------------------------------
 
 export default function ProspectMarketplace() {
+  const { ville: initialVille } = useLocalSearchParams<{ ville?: string }>();
   const { coachs, isLoading, error, search } = useMarketplace();
 
   // Local search (client-side filter on top of API results)
   const [searchQuery, setSearchQuery] = useState("");
 
   // Filter state
-  const [ville, setVille] = useState("");
+  const [ville, setVille] = useState(initialVille ?? "");
+
+  useEffect(() => {
+    if (initialVille != null) {
+      setVille(initialVille);
+    }
+  }, [initialVille]);
   const [specialite, setSpecialite] = useState("");
   const [typeOffre, setTypeOffre] = useState<OfferType | "tous">("tous");
   const [noteMin, setNoteMin] = useState(0);
@@ -344,7 +382,7 @@ export default function ProspectMarketplace() {
   }, [ville, specialite, typeOffre, noteMin, prixMax, distanceMax, coords]);
 
   useEffect(() => {
-    search({});
+    search(buildParams());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -436,6 +474,22 @@ export default function ProspectMarketplace() {
           onPressFilters={() => sheetRef.current?.expand()}
           hasActiveFilters={hasActiveFilters}
         />
+        <Pressable
+          onPress={() => router.push("/(tabs)/prospect/salles")}
+          style={{
+            marginTop: 16,
+            backgroundColor: "#1E1E1E",
+            borderWidth: 1,
+            borderColor: "#2D2D2D",
+            borderRadius: 14,
+            paddingVertical: 14,
+            alignItems: "center",
+          }}
+        >
+          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 13, textTransform: "uppercase", letterSpacing: 0.8 }}>
+            Voir les salles
+          </Text>
+        </Pressable>
       </View>
 
       {/* Content */}

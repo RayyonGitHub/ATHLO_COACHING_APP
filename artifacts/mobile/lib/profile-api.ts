@@ -50,6 +50,10 @@ export async function fetchCoachAvailableSalles(ville?: string): Promise<Salle[]
   return api.get<Salle[]>(`/api/coach/salles-disponibles/${query}`);
 }
 
+export async function fetchProspectSalles(): Promise<Salle[]> {
+  return api.get<Salle[]>("/api/prospects/salles/");
+}
+
 export async function updateCoachSalles(salles: number[]): Promise<CoachProfile> {
   return api.patch<CoachProfile>("/api/coach/me/", { salles });
 }
