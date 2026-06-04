@@ -34,6 +34,10 @@ const OFFER_INFO: Record<OfferType, { label: string; subtitle: string; features:
   },
 };
 
+function getCoachTarifs(coach?: CoachCard | null): CoachCard["tarifs"] {
+  return coach?.tarifs ?? (coach as (CoachCard & { offres_tarifs?: CoachCard["tarifs"] }) | null)?.offres_tarifs ?? {};
+}
+
 interface Props {
   coachId: string | undefined;
 }
@@ -60,8 +64,9 @@ export default function CheckoutFlow({ coachId }: Props) {
     );
   }
 
+  const tarifs = getCoachTarifs(coach);
   const availableOffers = (["seance", "pack", "abonnement"] as OfferType[]).filter(
-    (t) => coach?.tarifs?.[t] != null,
+    (t) => tarifs[t] != null,
   );
 
   return (
@@ -108,7 +113,7 @@ export default function CheckoutFlow({ coachId }: Props) {
         {/* Offers */}
         {availableOffers.map((type) => {
           const info = OFFER_INFO[type];
-          const price = coach?.tarifs?.[type];
+          const price = tarifs[type];
           return (
             <View
               key={type}

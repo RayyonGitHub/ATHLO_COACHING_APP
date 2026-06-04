@@ -267,12 +267,7 @@ export default function SettingsScreen() {
 
           {/* Logout */}
           <TouchableOpacity
-            onPress={() => {
-              Alert.alert("Déconnexion", "Voulez-vous vous déconnecter ?", [
-                { text: "Annuler", style: "cancel" },
-                { text: "Déconnecter", style: "destructive", onPress: logout },
-              ]);
-            }}
+            onPress={logout}
             style={{
               backgroundColor: "#FF735120",
               borderRadius: 14,

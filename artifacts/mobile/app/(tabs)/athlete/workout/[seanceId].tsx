@@ -184,6 +184,7 @@ export default function WorkoutScreen() {
   const [currentSetIdx, setCurrentSetIdx] = useState(0);
   const [weights, setWeights] = useState<Record<number, string>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [hasSaved, setHasSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Refs — read inside setInterval & AppState callbacks to avoid stale closures
@@ -326,6 +327,7 @@ export default function WorkoutScreen() {
   }
 
   async function handleSave() {
+    if (isSaving || hasSaved) return;
     setIsSaving(true);
     setSaveError(null);
     try {
@@ -341,6 +343,7 @@ export default function WorkoutScreen() {
             poids_moyen: parseFloat(weights[ex.id] ?? "0") || 0,
           })),
       });
+      setHasSaved(true);
       router.replace("/(tabs)/athlete" as never);
     } catch (err) {
       setSaveError(
@@ -364,7 +367,7 @@ export default function WorkoutScreen() {
           weights={weights}
           durationSec={durationSec}
           onSave={() => void handleSave()}
-          isSaving={isSaving}
+          isSaving={isSaving || hasSaved}
           saveError={saveError}
         />
       </SafeAreaView>

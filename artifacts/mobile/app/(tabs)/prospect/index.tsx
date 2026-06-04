@@ -138,10 +138,11 @@ function StarRow({ note, avis }: { note: number; avis: number }) {
 
 function CoachCardItem({ coach }: { coach: CoachCard }) {
   const c = coach as CoachWithDist;
+  const tarifs = coach.tarifs ?? (coach as CoachCard & { offres_tarifs?: CoachCard["tarifs"] }).offres_tarifs ?? {};
   const tarifValues = [
-    coach.tarifs.seance,
-    coach.tarifs.pack,
-    coach.tarifs.abonnement,
+    tarifs.seance,
+    tarifs.pack,
+    tarifs.abonnement,
   ].filter((v): v is number => v != null);
   const minTarif = tarifValues.length > 0 ? Math.min(...tarifValues) : null;
 

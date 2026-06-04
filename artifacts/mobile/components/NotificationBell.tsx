@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React from "react";
 import { Pressable, Text, View } from "react-native";
@@ -12,15 +13,25 @@ export function NotificationBell({ count, target }: Props) {
     <Pressable
       onPress={() => router.push(target as never)}
       hitSlop={12}
-      style={{ position: "relative", padding: 4 }}
+      style={{
+        position: "relative",
+        width: 38,
+        height: 38,
+        borderRadius: 12,
+        backgroundColor: "#1A1A1A",
+        borderWidth: 1,
+        borderColor: "#2A2A2A",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
     >
-      <Text style={{ fontSize: 22 }}>🔔</Text>
+      <Ionicons name="notifications-outline" size={19} color="#F9FAFB" />
       {count > 0 && (
         <View
           style={{
             position: "absolute",
-            top: 0,
-            right: 0,
+            top: -4,
+            right: -4,
             backgroundColor: "#EF4444",
             borderRadius: 8,
             minWidth: 16,

@@ -27,6 +27,15 @@ const TYPE_CONFIG: Record<CoachNotifType, { emoji: string; color: string; label:
   PAIEMENT: { emoji: "💳", color: "#FF6B00", label: "Paiement" },
 };
 
+const TYPE_ICONS: Record<CoachNotifType, React.ComponentProps<typeof Ionicons>["name"]> = {
+  INSCRIPTION: "checkmark-circle-outline",
+  DESINSCRIPTION: "exit-outline",
+  ANNULATION: "close-circle-outline",
+  MODIFICATION: "create-outline",
+  INFO: "information-circle-outline",
+  PAIEMENT: "card-outline",
+};
+
 function formatRelative(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60000);
@@ -80,7 +89,7 @@ function NotifRow({ notif, onPress }: { notif: CoachNotification; onPress: () =>
           marginLeft: notif.est_lu ? 0 : 0,
         }}
       >
-        <Text style={{ fontSize: 18 }}>{cfg.emoji}</Text>
+        <Ionicons name={TYPE_ICONS[notif.type] ?? TYPE_ICONS.INFO} size={19} color={cfg.color} />
       </View>
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>

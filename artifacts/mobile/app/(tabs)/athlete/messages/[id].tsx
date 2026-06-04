@@ -13,6 +13,7 @@ import React, {
 } from "react";
 import {
   ActivityIndicator,
+  DeviceEventEmitter,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -102,7 +103,9 @@ export default function AthleteConversationScreen() {
     try {
       const data = await fetchMessages(convId);
       setMessages(data.slice().reverse());
-      void markAsRead(convId).catch(() => {});
+      void markAsRead(convId)
+        .then(() => DeviceEventEmitter.emit("messages:read"))
+        .catch(() => {});
     } catch (err) {
       if (!silent) setError((err as { message?: string })?.message ?? "Erreur de chargement");
     } finally {

@@ -50,22 +50,30 @@ const CARD_ACCENTS = [ACCENT, "#6366F1", "#22C55E", "#F59E0B", "#EC4899", "#06B6
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+function toFiniteNumber(value: unknown, fallback = 0): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 function fmtVol(v: number): string {
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `${Math.round(v / 1_000)}k`;
-  return String(v);
+  const safe = toFiniteNumber(v);
+  if (safe >= 1_000_000) return `${(safe / 1_000_000).toFixed(1)}M`;
+  if (safe >= 1_000) return `${Math.round(safe / 1_000)}k`;
+  return String(safe);
 }
 
 function fmtDuration(sec: number): string {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
+  const safe = toFiniteNumber(sec);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
   if (h > 0) return `${h}h${m > 0 ? String(m).padStart(2, "0") : ""}`;
   return `${m}min`;
 }
 
 function fmtPace(distM: number, durS: number): string {
   if (distM <= 0 || durS <= 0) return "—";
-  const secPerKm = durS / (distM / 1000);
+  const secPerKm = toFiniteNumber(durS) / (toFiniteNumber(distM) / 1000);
+  if (!Number.isFinite(secPerKm)) return "0'00\"";
   const m = Math.floor(secPerKm / 60);
   const s = Math.round(secPerKm % 60);
   return `${m}'${String(s).padStart(2, "0")}"`;
@@ -423,7 +431,8 @@ function StreakGrid({ completedDates }: { completedDates: Set<string> }) {
 }
 
 function MuscleDistChart({ data }: { data: { name: string; value: number }[] }) {
-  const total = data.reduce((a, d) => a + d.value, 1);
+  const safeData = data.map((d) => ({ ...d, value: Math.max(0, toFiniteNumber(d.value)) }));
+  const total = Math.max(1, safeData.reduce((a, d) => a + d.value, 0));
   return (
     <View
       style={{
@@ -448,7 +457,7 @@ function MuscleDistChart({ data }: { data: { name: string; value: number }[] }) 
         Répartition musculaire
       </Text>
       <View style={{ gap: 10 }}>
-        {data.map((d) => {
+        {safeData.map((d) => {
           const pct = d.value / total;
           const color = CAT_COLOR[d.name] ?? "#6B7280";
           return (
@@ -498,6 +507,7 @@ function MuscleDistChart({ data }: { data: { name: string; value: number }[] }) 
 function PRRow({ pr, rank }: { pr: AthletePersonalRecord; rank: number }) {
   const color = CAT_COLOR[pr.categorie] ?? "#6B7280";
   const medalColor = rank === 1 ? "#FFD700" : rank === 2 ? "#C0C0C0" : "#CD7F32";
+  const bestWeight = toFiniteNumber(pr.best_weight);
   return (
     <View
       style={{
@@ -565,7 +575,7 @@ function PRRow({ pr, rank }: { pr: AthletePersonalRecord; rank: number }) {
         }}
       >
         <Text style={{ color, fontWeight: "900", fontSize: 18 }}>
-          {pr.best_weight % 1 === 0 ? pr.best_weight : pr.best_weight.toFixed(1)}
+          {bestWeight % 1 === 0 ? bestWeight : bestWeight.toFixed(1)}
           <Text style={{ fontSize: 10, fontWeight: "700" }}> kg</Text>
         </Text>
         <Text style={{ color: "#5A5A5A", fontSize: 9, fontWeight: "700" }}>
@@ -1204,9 +1214,11 @@ function GymActivityCard({ session }: { session: AthleteRecentSession }) {
 }
 
 function CardioActivityCard({ activity }: { activity: ExternalActivity }) {
-  const km = (activity.distance / 1000).toFixed(2);
-  const dur = fmtDuration(activity.duration);
-  const pace = fmtPace(activity.distance, activity.duration);
+  const distance = toFiniteNumber(activity.distance);
+  const duration = toFiniteNumber(activity.duration);
+  const km = (distance / 1000).toFixed(2);
+  const dur = fmtDuration(duration);
+  const pace = fmtPace(distance, duration);
   const typeColor =
     activity.type === "Run"
       ? "#22C55E"
