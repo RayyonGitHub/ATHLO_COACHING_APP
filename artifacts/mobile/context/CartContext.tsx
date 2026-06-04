@@ -18,9 +18,12 @@ interface CartContextValue {
   shippingFee: number;
   cartTotal: number;
   cartCount: number;
+  hasPhysicalProduct: boolean;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
+const SHIPPING_FEE = 4;
+const isPhysicalProduct = (product: Product) => product.type_produit === "PHYSIQUE";
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -28,14 +31,26 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const addToCart = useCallback((product: Product, quantite = 1) => {
     setCart((prev) => {
       const existing = prev.find((i) => i.product.id === product.id);
+      const isPhysical = isPhysicalProduct(product);
       if (existing) {
         return prev.map((i) =>
           i.product.id === product.id
-            ? { ...i, quantite: Math.min(i.quantite + quantite, product.stock) }
+            ? {
+                ...i,
+                quantite: isPhysical
+                  ? Math.min(i.quantite + quantite, product.stock)
+                  : i.quantite + quantite,
+              }
             : i
         );
       }
-      return [...prev, { product, quantite: Math.min(quantite, product.stock) }];
+      return [
+        ...prev,
+        {
+          product,
+          quantite: isPhysical ? Math.min(quantite, product.stock) : quantite,
+        },
+      ];
     });
   }, []);
 
@@ -61,8 +76,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [cart]
   );
 
-  const shippingFee = cart.length > 0 ? 5 : 0;
-  const cartTotal = subTotal + shippingFee;
+  const hasPhysicalProduct = cart.some((item) => isPhysicalProduct(item.product));
+  const shippingFee = hasPhysicalProduct ? SHIPPING_FEE : 0;
+  const cartTotal = subTotal > 0 ? subTotal + shippingFee : 0;
   const cartCount = cart.reduce((sum, i) => sum + i.quantite, 0);
 
   return (
@@ -77,6 +93,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         shippingFee,
         cartTotal,
         cartCount,
+        hasPhysicalProduct,
       }}
     >
       {children}

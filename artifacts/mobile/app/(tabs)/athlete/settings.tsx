@@ -26,8 +26,9 @@ import {
 import type { AthleteProfile, Genre, NiveauActivite } from "@/lib/types";
 import { NIVEAU_ACTIVITE_LABELS } from "@/lib/types";
 
-const STRAVA_CLIENT_ID = "235231";
-const STRAVA_REDIRECT_URI = "http://localhost:5173/auth/strava/callback";
+const STRAVA_CLIENT_ID = process.env.EXPO_PUBLIC_STRAVA_CLIENT_ID ?? "";
+const STRAVA_REDIRECT_URI =
+  process.env.EXPO_PUBLIC_STRAVA_REDIRECT_URI ?? "https://athlo.duckdns.org/auth/strava/callback";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -261,6 +262,21 @@ function StravaSection() {
 export default function AthleteSettings() {
   const { profile, logout, refreshProfile } = useAuth();
   const athlete = profile as AthleteProfile | null;
+  const activeContract = athlete?.contrat?.valide ? athlete.contrat : null;
+  const activeContractType = activeContract?.type ?? null;
+  const activeContractExpiration = activeContract?.date_expiration
+    ? new Date(activeContract.date_expiration).toLocaleDateString("fr-FR")
+    : null;
+  const contractSummary =
+    activeContractType === "ABONNEMENT"
+      ? `Abonnement actif jusqu'au ${activeContractExpiration ?? "-"}`
+      : `${athlete?.seances_restantes ?? 0} séance(s) disponible(s)`;
+  const contractHint =
+    activeContractType === "ABONNEMENT"
+      ? "Vous pouvez renouveler votre abonnement ou attendre son expiration pour acheter des séances."
+      : activeContractType
+      ? "Vous pouvez racheter des séances. L'abonnement sera disponible quand vos séances seront terminées."
+      : "Achetez une séance, un pack ou un abonnement auprès de votre coach.";
 
   const [prenom, setPrenom] = useState("");
   const [nom, setNom] = useState("");
@@ -482,6 +498,35 @@ export default function AthleteSettings() {
             </View>
 
             {/* Intégrations */}
+            <View className="bg-card rounded-2xl p-4 border border-border mb-4">
+              <SectionTitle>ABONNEMENT & SÉANCES</SectionTitle>
+              <View className="bg-card-alt rounded-xl px-4 py-3.5 border border-border mb-3">
+                <Text className="text-gray-500 text-xs uppercase font-bold">Solde actuel</Text>
+                <Text className="text-primary font-black text-xl mt-1">
+                  {contractSummary}
+                </Text>
+                <Text className="text-gray-500 text-xs mt-2">
+                  {contractHint}
+                </Text>
+              </View>
+              {!athlete?.coach_stripe_onboarding_complete && (
+                <View className="bg-red-900/30 border border-red-800/50 rounded-xl px-4 py-3 mb-3">
+                  <Text className="text-red-400 text-xs font-semibold">
+                    Paiement indisponible pour ce coach.
+                  </Text>
+                </View>
+              )}
+              <Pressable
+                onPress={() => router.push("/(tabs)/athlete/topup")}
+                disabled={!athlete?.coach}
+                className={`bg-primary rounded-xl py-3.5 items-center ${!athlete?.coach ? "opacity-50" : ""}`}
+              >
+                <Text className="text-white font-black uppercase text-sm">
+                  Renouveler / racheter
+                </Text>
+              </Pressable>
+            </View>
+
             <StravaSection />
 
             {/* Compte */}

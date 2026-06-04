@@ -66,6 +66,17 @@ export interface AthleteProfile {
   notifications_activees?: boolean;
   seances_restantes: number;
   coach?: number | null;
+  coach_offres_tarifs?: CoachTarifs;
+  coach_stripe_onboarding_complete?: boolean;
+  contrat?: {
+    id?: number;
+    type: "ABONNEMENT" | "PACK" | "UNITE" | null;
+    statut?: string;
+    valide: boolean;
+    date_expiration: string | null;
+    seances_restantes: number | null;
+    label?: string;
+  };
 }
 
 export interface StravaStatus {
@@ -548,6 +559,8 @@ export interface Product {
   image: string | null;
   categorie: number | null;
   categorie_nom?: string;
+  type_produit?: "PHYSIQUE" | "NUMERIQUE";
+  peut_etre_livre?: boolean;
   coach: number;
   est_actif: boolean;
 }

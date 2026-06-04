@@ -25,11 +25,25 @@ const OFFER_LABELS: Record<OfferType, string> = {
   abonnement: "Abonnement mensuel",
 };
 
+const OFFER_TITLES: Record<OfferType, string> = {
+  abonnement: "Renouveler abonnement",
+  pack: "Racheter un pack",
+  seance: "Seance a l unite",
+};
+
+const OFFER_DESCRIPTIONS: Record<OfferType, string> = {
+  abonnement: "+30 jours cumules",
+  pack: "+10 seances",
+  seance: "+1 seance",
+};
+
 const OFFER_ICONS: Record<OfferType, React.ComponentProps<typeof Ionicons>["name"]> = {
   seance: "barbell-outline",
   pack: "layers-outline",
   abonnement: "calendar-outline",
 };
+
+const TOPUP_OPTIONS: OfferType[] = ["abonnement", "pack", "seance"];
 
 function extractPaymentIntentId(clientSecret: string) {
   const idx = clientSecret.indexOf("_secret");
@@ -48,6 +62,28 @@ export default function AthleteTopUpScreen() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState<OfferType | null>(null);
+
+  const activeContract = athlete?.contrat?.valide ? athlete.contrat : null;
+  const activeContractType = activeContract?.type ?? null;
+  const activeContractExpiration = activeContract?.date_expiration
+    ? new Date(activeContract.date_expiration).toLocaleDateString("fr-FR")
+    : null;
+  const coachPaymentsReady = Boolean(athlete?.coach_stripe_onboarding_complete);
+
+  const contractLockMessage = activeContractType === "ABONNEMENT"
+    ? `Abonnement actif jusqu'au ${activeContractExpiration ?? "-"}. Les achats par seance seront disponibles apres cette date.`
+    : activeContractType
+      ? "Vous avez des seances actives. L'abonnement sera disponible quand elles seront terminees."
+      : "";
+
+  const isOfferBlocked = useCallback(
+    (offerType: OfferType) => {
+      if (!activeContractType) return false;
+      if (activeContractType === "ABONNEMENT") return offerType !== "abonnement";
+      return offerType === "abonnement";
+    },
+    [activeContractType]
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -76,12 +112,10 @@ export default function AthleteTopUpScreen() {
     };
   }, [coachId]);
 
-  const offers = useMemo(() => {
-    if (!coach?.tarifs) return [] as OfferType[];
-    return (Object.keys(OFFER_LABELS) as OfferType[]).filter(
-      (type) => coach.tarifs[type] != null
-    );
-  }, [coach]);
+  const offerPrices = useMemo(
+    () => athlete?.coach_offres_tarifs ?? coach?.tarifs ?? {},
+    [athlete?.coach_offres_tarifs, coach?.tarifs]
+  );
 
   const handlePurchase = useCallback(
     async (offerType: OfferType) => {
@@ -89,7 +123,7 @@ export default function AthleteTopUpScreen() {
       setSuccess(null);
       setIsPaying(offerType);
       try {
-        const { client_secret, offer } = await createAthleteTopUpIntent(offerType);
+        const { client_secret } = await createAthleteTopUpIntent(offerType);
 
         const { error: initError } = await initPaymentSheet({
           paymentIntentClientSecret: client_secret,
@@ -109,9 +143,16 @@ export default function AthleteTopUpScreen() {
         }
 
         const paymentIntentId = extractPaymentIntentId(client_secret);
-        await confirmAthleteTopUp(paymentIntentId);
+        const confirmation = await confirmAthleteTopUp(paymentIntentId);
         await refreshProfile();
-        setSuccess(`Paiement confirme : ${offer.label}`);
+        if (confirmation.contrat?.type === "ABONNEMENT") {
+          const expiration = confirmation.contrat.date_expiration
+            ? new Date(confirmation.contrat.date_expiration).toLocaleDateString("fr-FR")
+            : "-";
+          setSuccess(`Paiement confirme. Abonnement valide jusqu'au ${expiration}.`);
+        } else {
+          setSuccess(`Paiement confirme. Solde : ${confirmation.seances_restantes} seance(s).`);
+        }
       } catch (err) {
         setError(
           err instanceof Error
@@ -174,10 +215,12 @@ export default function AthleteTopUpScreen() {
           }}
         >
           <Text style={{ color: "#6B7280", fontSize: 11, textTransform: "uppercase" }}>
-            Seances restantes
+            Solde actuel
           </Text>
           <Text style={{ color: "#FF6B00", fontWeight: "900", fontSize: 28, marginTop: 6 }}>
-            {athlete?.seances_restantes ?? "—"}
+            {activeContractType === "ABONNEMENT"
+              ? `Jusqu'au ${activeContractExpiration ?? "-"}`
+              : `${athlete?.seances_restantes ?? 0} seance(s)`}
           </Text>
         </View>
 
@@ -233,14 +276,27 @@ export default function AthleteTopUpScreen() {
               </View>
             </View>
 
-            {offers.length === 0 ? (
-              <View style={{ alignItems: "center", paddingTop: 20 }}>
-                <Text style={{ color: "#9CA3AF", textAlign: "center" }}>
-                  Aucune offre disponible pour le moment.
+            {!coachPaymentsReady ? (
+              <View style={{ marginBottom: 12, backgroundColor: "rgba(239,68,68,0.12)", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "rgba(239,68,68,0.4)" }}>
+                <Text style={{ color: "#FCA5A5", fontSize: 12, fontWeight: "700" }}>
+                  Paiement indisponible pour ce coach.
                 </Text>
               </View>
-            ) : (
-              offers.map((type) => (
+            ) : null}
+
+            {contractLockMessage ? (
+              <View style={{ marginBottom: 12, backgroundColor: "rgba(59,130,246,0.12)", borderRadius: 12, padding: 12, borderWidth: 1, borderColor: "rgba(59,130,246,0.35)" }}>
+                <Text style={{ color: "#93C5FD", fontSize: 12, fontWeight: "700" }}>
+                  {contractLockMessage}
+                </Text>
+              </View>
+            ) : null}
+
+            {TOPUP_OPTIONS.map((type) => {
+              const price = Number(offerPrices[type] ?? 0);
+              const blockedByContract = isOfferBlocked(type);
+              const disabled = !coachPaymentsReady || !price || isPaying !== null || blockedByContract;
+              return (
                 <View
                   key={type}
                   style={{
@@ -267,21 +323,27 @@ export default function AthleteTopUpScreen() {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>
-                        {OFFER_LABELS[type]}
+                        {OFFER_TITLES[type]}
                       </Text>
                       <Text style={{ color: "#6B7280", fontSize: 12, marginTop: 2 }}>
-                        {coach.tarifs[type]} €
+                        {OFFER_DESCRIPTIONS[type]}
+                      </Text>
+                      <Text style={{ color: "#FF6B00", fontWeight: "900", fontSize: 18, marginTop: 8 }}>
+                        {price > 0 ? `${price.toFixed(2)} EUR` : "Indisponible"}
+                      </Text>
+                      <Text style={{ color: blockedByContract ? "#F59E0B" : "#6B7280", fontSize: 10, fontWeight: "800", textTransform: "uppercase", marginTop: 4 }}>
+                        {blockedByContract ? "Bloque par contrat actif" : isPaying === type ? "Paiement..." : "Payer maintenant"}
                       </Text>
                     </View>
                     <Pressable
                       onPress={() => void handlePurchase(type)}
-                      disabled={isPaying !== null}
+                      disabled={disabled}
                       style={{
                         backgroundColor: "#FF6B00",
                         borderRadius: 10,
                         paddingHorizontal: 14,
                         paddingVertical: 10,
-                        opacity: isPaying !== null ? 0.6 : 1,
+                        opacity: disabled ? 0.45 : 1,
                       }}
                     >
                       {isPaying === type ? (
@@ -294,8 +356,8 @@ export default function AthleteTopUpScreen() {
                     </Pressable>
                   </View>
                 </View>
-              ))
-            )}
+              );
+            })}
           </>
         )}
 

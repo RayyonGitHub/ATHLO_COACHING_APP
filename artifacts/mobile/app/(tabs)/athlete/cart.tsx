@@ -28,6 +28,7 @@ function CartItemRow({
   onRemove: () => void;
 }) {
   const prix = parseFloat(item.product.prix);
+  const isPhysical = item.product.type_produit === "PHYSIQUE";
   return (
     <View className="flex-row items-center bg-card border border-border rounded-2xl px-4 py-3 mb-2">
       {item.product.image ? (
@@ -69,9 +70,9 @@ function CartItemRow({
           </Text>
           <Pressable
             onPress={onIncrement}
-            disabled={item.quantite >= item.product.stock}
+            disabled={isPhysical && item.quantite >= item.product.stock}
             className="w-7 h-7 bg-[#2D2D2D] rounded-full items-center justify-center"
-            style={{ opacity: item.quantite >= item.product.stock ? 0.4 : 1 }}
+            style={{ opacity: isPhysical && item.quantite >= item.product.stock ? 0.4 : 1 }}
           >
             <Text className="text-white font-bold" style={{ lineHeight: 18 }}>
               +
@@ -100,6 +101,7 @@ export default function CartScreen() {
     subTotal,
     shippingFee,
     cartTotal,
+    hasPhysicalProduct,
   } = useCart();
 
   if (cart.length === 0) {
@@ -172,7 +174,7 @@ export default function CartScreen() {
         <View className="flex-row justify-between mb-3">
           <Text className="text-gray-400 text-sm">Livraison</Text>
           <Text className="text-white font-semibold text-sm">
-            {shippingFee.toFixed(2)}€
+            {hasPhysicalProduct ? `${shippingFee.toFixed(2)}€` : "Non requise"}
           </Text>
         </View>
         <View className="flex-row justify-between mb-4 border-t border-border pt-3">

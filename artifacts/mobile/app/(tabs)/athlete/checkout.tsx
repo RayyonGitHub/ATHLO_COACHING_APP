@@ -15,7 +15,7 @@ import { StripePayButton } from "@/components/StripePayButton";
 import { useCart } from "@/context/CartContext";
 
 export default function CheckoutScreen() {
-  const { cart, subTotal, shippingFee, cartTotal, clearCart } = useCart();
+  const { cart, subTotal, shippingFee, cartTotal, clearCart, hasPhysicalProduct } = useCart();
   const hasNutrition = cart.some((item) => item.product.categorie_nom?.toLowerCase().includes("nutrition"));
 
   const [nom, setNom] = useState("");
@@ -26,10 +26,11 @@ export default function CheckoutScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const isFormValid =
-    nom.trim() !== "" &&
-    adresse.trim() !== "" &&
-    ville.trim() !== "" &&
-    codePostal.trim() !== "" &&
+    (!hasPhysicalProduct ||
+      (nom.trim() !== "" &&
+        adresse.trim() !== "" &&
+        ville.trim() !== "" &&
+        codePostal.trim() !== "")) &&
     cart.length > 0;
 
   return (
@@ -50,7 +51,7 @@ export default function CheckoutScreen() {
                 <Text className="text-primary text-2xl">←</Text>
               </Pressable>
               <Text className="text-white font-black italic uppercase tracking-tighter text-2xl">
-                LIVRAISON
+                {hasPhysicalProduct ? "LIVRAISON" : "VALIDATION"}
               </Text>
             </View>
 
@@ -60,6 +61,8 @@ export default function CheckoutScreen() {
               </View>
             )}
 
+            {hasPhysicalProduct ? (
+              <>
             {/* Nom */}
             <View className="mb-4">
               <Text className="text-gray-400 text-xs mb-1.5">Nom complet *</Text>
@@ -122,6 +125,18 @@ export default function CheckoutScreen() {
               />
             </View>
 
+              </>
+            ) : (
+              <View className="bg-card border border-border rounded-2xl p-4 mb-6">
+                <Text className="text-white font-semibold text-sm">
+                  Aucune livraison nécessaire
+                </Text>
+                <Text className="text-gray-500 text-xs mt-1.5">
+                  Vos produits numériques seront disponibles après paiement.
+                </Text>
+              </View>
+            )}
+
             {/* Récapitulatif */}
             <View className="bg-card border border-border rounded-2xl p-4 mb-6">
               <Text className="text-white font-black italic uppercase tracking-tighter text-sm mb-3">
@@ -149,7 +164,9 @@ export default function CheckoutScreen() {
               </View>
               <View className="flex-row justify-between mt-1.5">
                 <Text className="text-gray-400 text-xs">Frais de livraison</Text>
-                <Text className="text-white text-xs font-semibold">+ {shippingFee.toFixed(2)}€</Text>
+                <Text className="text-white text-xs font-semibold">
+                  {hasPhysicalProduct ? `+ ${shippingFee.toFixed(2)}€` : "Non requise"}
+                </Text>
               </View>
               <View className="flex-row justify-between mt-3 pt-3 border-t border-border">
                 <Text className="text-white font-black text-sm">TOTAL</Text>
@@ -161,7 +178,9 @@ export default function CheckoutScreen() {
 
             {!isFormValid && (
               <Text className="text-gray-500 text-xs text-center mb-3">
-                Remplissez tous les champs obligatoires pour continuer
+                {hasPhysicalProduct
+                  ? "Remplissez tous les champs obligatoires pour continuer"
+                  : "Votre panier doit contenir au moins un article"}
               </Text>
             )}
 

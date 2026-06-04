@@ -24,7 +24,10 @@
         "backgroundColor": "#0B0B0F"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -56,6 +59,12 @@
           "photosPermission": "Permettre à ATHLO d'accéder à votre galerie pour ajouter des images produits."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "75cb9354-26a5-4ecf-a9c9-a230f5c91c6e"
+      }
+    }
   }
 }
