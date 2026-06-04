@@ -149,8 +149,7 @@ export default function RegisterScreen() {
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           password,
-          first_name: prenom.trim(),
-          last_name: nom.trim(),
+          fullName: `${prenom.trim()} ${nom.trim()}`,
           role,
           ...(role === "coach" && {
             specialite: specialite.trim(),
