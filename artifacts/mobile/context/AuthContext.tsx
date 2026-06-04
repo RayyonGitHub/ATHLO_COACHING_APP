@@ -9,6 +9,7 @@ import React, {
 } from "react";
 
 import { clearStoredTokens, setStoredTokens } from "@/lib/api";
+import { getCoachTarifs } from "@/lib/coach-tarifs";
 import {
   fetchCoachProfile,
   fetchAthleteProfile,
@@ -18,6 +19,7 @@ import {
 import type {
   AnyProfile,
   AuthUser,
+  CoachProfile,
   Role,
 } from "@/lib/types";
 
@@ -64,6 +66,16 @@ async function loadProfileForRole(role: Role): Promise<AnyProfile | null> {
   }
 }
 
+function normalizeProfile(profile: AnyProfile | null): AnyProfile | null {
+  if (!profile || !("offres_tarifs" in profile || "stripe_onboarding_complete" in profile)) {
+    return profile;
+  }
+  return {
+    ...(profile as CoachProfile),
+    offres_tarifs: getCoachTarifs(profile as CoachProfile),
+  };
+}
+
 function redirectByRole(role: Role) {
   switch (role) {
     case "coach":
@@ -105,7 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             : null;
           setToken(storedToken);
           setUser(parsedUser);
-          setProfile(parsedProfile);
+          setProfile(normalizeProfile(parsedProfile));
         }
       } catch {
         // corrupted storage — start fresh
@@ -158,7 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem("authUser", JSON.stringify(data.user));
 
     // Fetch profile (token is now in AsyncStorage so api.get() will use it)
-    const fetchedProfile = await loadProfileForRole(data.user.role);
+    const fetchedProfile = normalizeProfile(await loadProfileForRole(data.user.role));
     if (fetchedProfile) {
       await AsyncStorage.setItem("authProfile", JSON.stringify(fetchedProfile));
     }
@@ -181,7 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = useCallback(async () => {
     if (!user?.role) return;
-    const fetchedProfile = await loadProfileForRole(user.role);
+    const fetchedProfile = normalizeProfile(await loadProfileForRole(user.role));
     if (fetchedProfile) {
       await AsyncStorage.setItem("authProfile", JSON.stringify(fetchedProfile));
       setProfile(fetchedProfile);
@@ -195,7 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ) => {
     await setStoredTokens(tokenStr, refresh);
     await AsyncStorage.setItem("authUser", JSON.stringify(newUser));
-    const fetchedProfile = await loadProfileForRole(newUser.role);
+    const fetchedProfile = normalizeProfile(await loadProfileForRole(newUser.role));
     if (fetchedProfile) {
       await AsyncStorage.setItem("authProfile", JSON.stringify(fetchedProfile));
     }

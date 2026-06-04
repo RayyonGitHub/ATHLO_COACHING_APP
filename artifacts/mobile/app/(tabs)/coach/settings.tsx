@@ -23,6 +23,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/context/AuthContext";
 import { useCoachSalles } from "@/hooks/useCoachSalles";
+import { getCoachTarifs } from "@/lib/coach-tarifs";
 import { updateCoachProfile } from "@/lib/profile-api";
 import { createStripeConnectAccount, createPlatformSubscription, syncStripeConnectStatus } from "@/lib/stripe-api";
 import type { CoachProfile } from "@/lib/types";
@@ -205,7 +206,7 @@ export default function CoachSettings() {
         ? coach.specialites_tags.join(", ")
         : ""
     );
-    const tarifs = coach.offres_tarifs ?? {};
+    const tarifs = getCoachTarifs(coach);
     setAbonnement(tarifs.abonnement != null ? String(tarifs.abonnement) : "");
     setPack(tarifs.pack != null ? String(tarifs.pack) : "");
     setSeance(tarifs.seance != null ? String(tarifs.seance) : "");
@@ -259,9 +260,9 @@ export default function CoachSettings() {
         .filter(Boolean);
 
       const offres_tarifs = {
-        abonnement: abonnement ? parseFloat(abonnement) : undefined,
-        pack: pack ? parseFloat(pack) : undefined,
-        seance: seance ? parseFloat(seance) : undefined,
+        abonnement: abonnement ? parseFloat(abonnement.replace(",", ".")) : undefined,
+        pack: pack ? parseFloat(pack.replace(",", ".")) : undefined,
+        seance: seance ? parseFloat(seance.replace(",", ".")) : undefined,
       };
 
       await updateCoachProfile({

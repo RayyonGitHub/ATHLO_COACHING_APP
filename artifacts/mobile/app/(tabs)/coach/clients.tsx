@@ -24,6 +24,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useClients } from "@/hooks/useClients";
 import { useAuth } from "@/context/AuthContext";
+import { getCoachTarifs } from "@/lib/coach-tarifs";
 import { createClient } from "@/lib/clients-api";
 import type { Client, CoachProfile, OfferType } from "@/lib/types";
 
@@ -253,7 +254,7 @@ export default function ClientsScreen() {
   const { clients, isLoading, error, refetch } = useClients();
   const { profile } = useAuth();
   const coach = profile as CoachProfile | null;
-  const tarifs = coach?.offres_tarifs ?? {};
+  const tarifs = useMemo(() => getCoachTarifs(coach), [coach]);
   const isStripeReady = coach?.stripe_onboarding_complete ?? false;
   const [search, setSearch] = useState("");
 

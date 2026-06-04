@@ -10,6 +10,24 @@ export interface CardioPoint {
   value: number;
 }
 
+function toFiniteNumber(value: unknown, fallback = 0): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function asActivityArray(value: unknown): ExternalActivity[] {
+  if (Array.isArray(value)) return value as ExternalActivity[];
+  if (
+    value &&
+    typeof value === "object" &&
+    "results" in value &&
+    Array.isArray((value as { results?: unknown }).results)
+  ) {
+    return (value as { results: ExternalActivity[] }).results;
+  }
+  return [];
+}
+
 function buildCardioChartData(activities: ExternalActivity[]): CardioPoint[] {
   const today = new Date();
   return Array.from({ length: 7 }, (_, i) => {
@@ -20,8 +38,8 @@ function buildCardioChartData(activities: ExternalActivity[]): CardioPoint[] {
       .toLocaleDateString("fr-FR", { weekday: "short" })
       .slice(0, 3);
     const km = activities
-      .filter((a) => a.date.startsWith(dateStr))
-      .reduce((sum, a) => sum + a.distance / 1000, 0);
+      .filter((a) => typeof a.date === "string" && a.date.startsWith(dateStr))
+      .reduce((sum, a) => sum + toFiniteNumber(a.distance) / 1000, 0);
     return { label, value: parseFloat(km.toFixed(1)) };
   });
 }
@@ -51,7 +69,7 @@ export function useAthleteStats() {
       }
 
       if (activitiesResult.status === "fulfilled") {
-        setActivities(activitiesResult.value);
+        setActivities(asActivityArray(activitiesResult.value));
       }
       // Strava failure is non-fatal — user may not have connected it
     } finally {

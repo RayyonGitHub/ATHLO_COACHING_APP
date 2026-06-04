@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAuth } from "@/context/AuthContext";
+import { getCoachTarifs } from "@/lib/coach-tarifs";
 import {
   activateAthlete,
   createCheckoutIntent,
@@ -70,10 +71,6 @@ const OFFER_INFO: Record<OfferType, OfferInfo> = {
     tag: "COMPLET",
   },
 };
-
-function getCoachTarifs(coach?: CoachCard | null): CoachCard["tarifs"] {
-  return coach?.tarifs ?? (coach as (CoachCard & { offres_tarifs?: CoachCard["tarifs"] }) | null)?.offres_tarifs ?? {};
-}
 
 // ---------------------------------------------------------------------------
 // Sub-components

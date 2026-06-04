@@ -18,6 +18,19 @@ interface AthleteDashboardState {
   refetch: () => void;
 }
 
+function asArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (
+    value &&
+    typeof value === "object" &&
+    "results" in value &&
+    Array.isArray((value as { results?: unknown }).results)
+  ) {
+    return (value as { results: T[] }).results;
+  }
+  return [];
+}
+
 export function useAthleteDashboard(): AthleteDashboardState {
   const [stats, setStats] = useState<AthleteDashboardStats | null>(null);
   const [seances, setSeances] = useState<SeanceDetail[]>([]);
@@ -35,8 +48,10 @@ export function useAthleteDashboard(): AthleteDashboardState {
         fetchAthleteProgrammes(),
       ]);
       setStats(s);
-      setSeances(seq);
-      setProgramme(progs[0] ?? s.programme_actuel ?? null);
+      const safeSeances = asArray<SeanceDetail>(seq);
+      const safeProgrammes = asArray<Programme>(progs);
+      setSeances(safeSeances);
+      setProgramme(safeProgrammes[0] ?? s.programme_actuel ?? null);
     } catch (err) {
       const msg =
         err instanceof Error

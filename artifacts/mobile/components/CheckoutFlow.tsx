@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { getCoachTarifs } from "@/lib/coach-tarifs";
 import { fetchCoachById } from "@/lib/marketplace-api";
 import type { CoachCard, OfferType } from "@/lib/types";
 
@@ -33,10 +34,6 @@ const OFFER_INFO: Record<OfferType, { label: string; subtitle: string; features:
     tag: "COMPLET",
   },
 };
-
-function getCoachTarifs(coach?: CoachCard | null): CoachCard["tarifs"] {
-  return coach?.tarifs ?? (coach as (CoachCard & { offres_tarifs?: CoachCard["tarifs"] }) | null)?.offres_tarifs ?? {};
-}
 
 interface Props {
   coachId: string | undefined;

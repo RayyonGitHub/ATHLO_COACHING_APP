@@ -32,6 +32,36 @@ const ACCENT = "#FF6B00";
 const TABS = ["Progress", "Workouts", "Activities"] as const;
 type Tab = (typeof TABS)[number];
 
+type StatsErrorBoundaryProps = { children: React.ReactNode };
+type StatsErrorBoundaryState = { hasError: boolean };
+
+class StatsErrorBoundary extends React.Component<StatsErrorBoundaryProps, StatsErrorBoundaryState> {
+  state: StatsErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): StatsErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <SafeAreaView style={{ flex: 1, backgroundColor: "#090909" }}>
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+            <Ionicons name="warning-outline" size={44} color="#FF6B00" />
+            <Text style={{ color: "#FFF", fontWeight: "900", fontSize: 18, marginTop: 14 }}>
+              Stats indisponibles
+            </Text>
+            <Text style={{ color: "#6B7280", textAlign: "center", marginTop: 8, lineHeight: 20 }}>
+              Certaines donnees de performance sont incompletes. Revenez plus tard ou synchronisez vos activites.
+            </Text>
+          </View>
+        </SafeAreaView>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const CAT_COLOR: Record<string, string> = {
   FORCE: "#FF6B00",
   CARDIO: "#22C55E",
@@ -53,6 +83,19 @@ const CARD_ACCENTS = [ACCENT, "#6366F1", "#22C55E", "#F59E0B", "#EC4899", "#06B6
 function toFiniteNumber(value: unknown, fallback = 0): number {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function asArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (
+    value &&
+    typeof value === "object" &&
+    "results" in value &&
+    Array.isArray((value as { results?: unknown }).results)
+  ) {
+    return (value as { results: T[] }).results;
+  }
+  return [];
 }
 
 function fmtVol(v: number): string {
@@ -597,14 +640,17 @@ function ProgressTab({
   dashStats: AthleteDashboardStats | null;
   isLoading: boolean;
 }) {
+  const safeSeances = asArray<SeanceDetail>(seances);
+  const muscleDistribution = asArray<{ name: string; value: number }>(stats?.muscle_distribution);
+  const personalRecords = asArray<AthletePersonalRecord>(stats?.personal_records);
   const completedDates = useMemo(
     () =>
       new Set(
-        seances
+        safeSeances
           .filter((s) => s.est_completee && s.jour_prevu)
           .map((s) => s.jour_prevu)
       ),
-    [seances]
+    [safeSeances]
   );
 
   const week = dashStats?.stats_semaine;
@@ -726,7 +772,7 @@ function ProgressTab({
           <Skeleton h={120} />
         </View>
       ) : (
-        <WeeklyBarChart seances={seances} />
+        <WeeklyBarChart seances={safeSeances} />
       )}
 
       {/* 28-day streak */}
@@ -740,15 +786,13 @@ function ProgressTab({
 
       {/* Muscle distribution */}
       {!isLoading &&
-        stats?.muscle_distribution &&
-        stats.muscle_distribution.length > 0 && (
-          <MuscleDistChart data={stats.muscle_distribution} />
+        muscleDistribution.length > 0 && (
+          <MuscleDistChart data={muscleDistribution} />
         )}
 
       {/* Personal records */}
       {!isLoading &&
-        stats?.personal_records &&
-        stats.personal_records.length > 0 && (
+        personalRecords.length > 0 && (
           <View
             style={{
               backgroundColor: "#111",
@@ -772,8 +816,8 @@ function ProgressTab({
             >
               Records personnels
             </Text>
-            {stats.personal_records.map((pr, i) => (
-              <PRRow key={pr.exercice} pr={pr} rank={i + 1} />
+            {personalRecords.map((pr, i) => (
+              <PRRow key={`${pr.exercice}-${i}`} pr={pr} rank={i + 1} />
             ))}
           </View>
         )}
@@ -1021,9 +1065,11 @@ function WorkoutsTab({
   const [filter, setFilter] = useState<DiffFilter>("TOUT");
   const FILTERS: DiffFilter[] = ["TOUT", "FACILE", "MODÉRÉ", "INTENSE"];
 
+  const safeSeances = asArray<SeanceDetail>(seances);
+
   const upcoming = useMemo(
     () =>
-      seances
+      safeSeances
         .filter((s) => !s.est_completee)
         .sort((a, b) => {
           if (!a.jour_prevu && !b.jour_prevu) return 0;
@@ -1031,7 +1077,7 @@ function WorkoutsTab({
           if (!b.jour_prevu) return -1;
           return a.jour_prevu.localeCompare(b.jour_prevu);
         }),
-    [seances]
+    [safeSeances]
   );
 
   const filtered = useMemo(() => {
@@ -1358,24 +1404,26 @@ function ActivitiesTab({
   isLoading: boolean;
 }) {
   const [search, setSearch] = useState("");
+  const safeRecentSessions = asArray<AthleteRecentSession>(recentSessions);
+  const safeActivities = asArray<ExternalActivity>(activities);
 
   const filteredSessions = useMemo(
     () =>
-      recentSessions.filter((s) =>
-        s.titre.toLowerCase().includes(search.toLowerCase())
+      safeRecentSessions.filter((s) =>
+        String(s.titre ?? "").toLowerCase().includes(search.toLowerCase())
       ),
-    [recentSessions, search]
+    [safeRecentSessions, search]
   );
 
   const filteredActivities = useMemo(
     () =>
-      activities.filter((a) =>
-        a.name.toLowerCase().includes(search.toLowerCase())
+      safeActivities.filter((a) =>
+        String(a.name ?? "").toLowerCase().includes(search.toLowerCase())
       ),
-    [activities, search]
+    [safeActivities, search]
   );
 
-  const hasAny = recentSessions.length > 0 || activities.length > 0;
+  const hasAny = safeRecentSessions.length > 0 || safeActivities.length > 0;
 
   return (
     <ScrollView
@@ -1551,6 +1599,7 @@ export default function AthleteStatsScreen() {
   useFocusEffect(useCallback(() => { refetch(); }, [refetch]));
 
   return (
+    <StatsErrorBoundary>
     <SafeAreaView style={{ flex: 1, backgroundColor: "#090909" }}>
       {/* Header */}
       <View
@@ -1620,5 +1669,6 @@ export default function AthleteStatsScreen() {
         />
       )}
     </SafeAreaView>
+    </StatsErrorBoundary>
   );
 }

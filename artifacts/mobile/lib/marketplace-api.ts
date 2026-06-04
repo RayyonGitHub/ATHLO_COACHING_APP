@@ -1,6 +1,19 @@
 import api from "./api";
 import type { CoachCard, CoachSearchParams, OfferType } from "./types";
 
+function asArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (
+    value &&
+    typeof value === "object" &&
+    "results" in value &&
+    Array.isArray((value as { results?: unknown }).results)
+  ) {
+    return (value as { results: T[] }).results;
+  }
+  return [];
+}
+
 export function fetchCoachs(params: CoachSearchParams = {}): Promise<CoachCard[]> {
   const query = new URLSearchParams();
   if (params.ville) query.set("ville", params.ville);
@@ -13,7 +26,9 @@ export function fetchCoachs(params: CoachSearchParams = {}): Promise<CoachCard[]
   if (params.distance_max != null) query.set("distance_max", String(params.distance_max));
 
   const qs = query.toString();
-  return api.get<CoachCard[]>(`/api/prospects/coachs/${qs ? `?${qs}` : ""}`);
+  return api
+    .get<CoachCard[] | { results?: CoachCard[] }>(`/api/prospects/coachs/${qs ? `?${qs}` : ""}`)
+    .then((data) => asArray<CoachCard>(data));
 }
 
 export async function fetchCoachById(id: number): Promise<CoachCard | null> {

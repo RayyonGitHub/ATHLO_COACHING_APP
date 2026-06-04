@@ -25,6 +25,7 @@ import Slider from "@react-native-community/slider";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useMarketplace } from "@/hooks/useMarketplace";
+import { getCoachTarifs } from "@/lib/coach-tarifs";
 import type { CoachCard, CoachSearchParams, OfferType } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
@@ -138,7 +139,7 @@ function StarRow({ note, avis }: { note: number; avis: number }) {
 
 function CoachCardItem({ coach }: { coach: CoachCard }) {
   const c = coach as CoachWithDist;
-  const tarifs = coach.tarifs ?? (coach as CoachCard & { offres_tarifs?: CoachCard["tarifs"] }).offres_tarifs ?? {};
+  const tarifs = getCoachTarifs(coach);
   const tarifValues = [
     tarifs.seance,
     tarifs.pack,
