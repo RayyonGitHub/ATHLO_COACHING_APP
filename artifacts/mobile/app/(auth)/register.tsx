@@ -54,7 +54,7 @@ function FieldLabel({ label, required }: { label: string; required?: boolean }) 
 // ---------------------------------------------------------------------------
 
 export default function RegisterScreen() {
-  const { login } = useAuth();
+  const { loginWithTokens } = useAuth();
 
   // Step 1
   const [step, setStep] = useState(1);
@@ -142,31 +142,65 @@ export default function RegisterScreen() {
     if (prixPack) offres_tarifs.pack = parseFloat(prixPack);
     if (prixAbonnement) offres_tarifs.abonnement = parseFloat(prixAbonnement);
 
+    const emailNorm = email.trim().toLowerCase();
+
     try {
-      const res = await fetch(`${BASE_URL}/api/auth/register/`, {
+      // Step 1 — create account
+      const registerRes = await fetch(`${BASE_URL}/api/auth/register/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: email.trim().toLowerCase(),
+          email: emailNorm,
           password,
           fullName: `${prenom.trim()} ${nom.trim()}`,
           role,
-          ...(role === "coach" && {
-            specialite: specialite.trim(),
-            ville: ville.trim(),
-            specialites_tags: selectedTags,
-            offres_tarifs,
-            salles: selectedSalles,
-          }),
         }),
       });
 
-      if (!res.ok) {
-        const body = (await res.json()) as { message?: string };
+      if (!registerRes.ok) {
+        const body = (await registerRes.json()) as { message?: string };
         throw new Error(body.message ?? "L'inscription a échoué.");
       }
 
-      await login(email.trim().toLowerCase(), password);
+      // Step 2 — get auth tokens
+      const loginRes = await fetch(`${BASE_URL}/api/auth/login/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailNorm, password }),
+      });
+
+      if (!loginRes.ok) throw new Error("Connexion automatique échouée après inscription.");
+
+      const loginData = (await loginRes.json()) as {
+        token: string;
+        refresh: string;
+        user: { id: number; email: string; name: string; role: "coach" | "athlete" | "prospect" | "responsable" };
+      };
+
+      // Step 3 — patch coach profile with step-2 data (backend register ignores these fields)
+      if (role === "coach") {
+        const coachPatch: Record<string, unknown> = {
+          prenom: prenom.trim(),
+          nom: nom.trim(),
+        };
+        if (specialite.trim()) coachPatch.specialite = specialite.trim();
+        if (ville.trim()) coachPatch.ville = ville.trim();
+        if (selectedTags.length > 0) coachPatch.specialites_tags = selectedTags;
+        if (Object.keys(offres_tarifs).length > 0) coachPatch.offres_tarifs = offres_tarifs;
+        if (selectedSalles.length > 0) coachPatch.salles = selectedSalles;
+
+        await fetch(`${BASE_URL}/api/coach/me/`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${loginData.token}`,
+          },
+          body: JSON.stringify(coachPatch),
+        });
+      }
+
+      // Step 4 — set session (fetches fresh profile which now has the tarifs)
+      await loginWithTokens(loginData.token, loginData.refresh, loginData.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Une erreur est survenue.");
     } finally {
