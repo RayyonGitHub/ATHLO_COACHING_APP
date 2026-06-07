@@ -189,7 +189,7 @@ export default function RegisterScreen() {
         if (Object.keys(offres_tarifs).length > 0) coachPatch.offres_tarifs = offres_tarifs;
         if (selectedSalles.length > 0) coachPatch.salles = selectedSalles;
 
-        await fetch(`${BASE_URL}/api/coach/me/`, {
+        const patchRes = await fetch(`${BASE_URL}/api/coach/me/`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
@@ -197,6 +197,9 @@ export default function RegisterScreen() {
           },
           body: JSON.stringify(coachPatch),
         });
+        if (!patchRes.ok) {
+          console.warn("Coach profile patch failed — profile data may be incomplete");
+        }
       }
 
       // Step 4 — set session (fetches fresh profile which now has the tarifs)
