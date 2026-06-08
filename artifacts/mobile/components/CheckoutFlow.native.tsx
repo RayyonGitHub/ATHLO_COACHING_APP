@@ -341,7 +341,6 @@ export default function CheckoutFlow({ coachId }: Props) {
     try {
       const { error: stripeError } = await confirmPayment(clientSecret, {
         paymentMethodType: "Card",
-        returnURL: "athlo://stripe-redirect",
       });
       if (stripeError) {
         setError(stripeError.message ?? "Le paiement a échoué.");
