@@ -335,6 +335,7 @@ export default function AthleteTopUpScreen() {
                         {blockedByContract ? "Bloque par contrat actif" : isPaying === type ? "Paiement..." : "Payer maintenant"}
                       </Text>
                     </View>
+                    
                     <Pressable
                       onPress={() => void handlePurchase(type)}
                       disabled={disabled}

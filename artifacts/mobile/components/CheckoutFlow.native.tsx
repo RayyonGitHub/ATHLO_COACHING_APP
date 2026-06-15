@@ -273,6 +273,13 @@ export default function CheckoutFlow({ coachId }: Props) {
   const [offerPrice, setOfferPrice] = useState(0);
   const [cardComplete, setCardComplete] = useState(false);
 
+  // Step 4 — deferred login (avoids race between loginWithTokens redirect and setStep(4))
+  const [pendingActivation, setPendingActivation] = useState<{
+    token: string;
+    refresh: string;
+    user: { id: number; email: string; name: string; role: "athlete" };
+  } | null>(null);
+
   // Step 3
   const [prenom, setPrenom] = useState("");
   const [nom, setNom] = useState("");
@@ -369,11 +376,13 @@ export default function CheckoutFlow({ coachId }: Props) {
         type_entrainement: typeEntrainement.trim() || undefined,
         consentement_rgpd: true,
       });
-      await loginWithTokens(result.token, result.refresh, {
-        id: result.user.id,
-        email: result.user.email,
-        name: result.user.name,
-        role: "athlete",
+      // Store tokens WITHOUT calling loginWithTokens yet — calling it here would
+      // trigger RootNavigator's redirect before setStep(4) renders, crashing on
+      // Android (new arch treats state updates on unmounted components as hard errors).
+      setPendingActivation({
+        token: result.token,
+        refresh: result.refresh,
+        user: { id: result.user.id, email: result.user.email, name: result.user.name, role: "athlete" },
       });
       setStep(4);
     } catch (err) {
@@ -447,7 +456,19 @@ export default function CheckoutFlow({ coachId }: Props) {
             Votre compte athlète est activé. Vous pouvez maintenant accéder à votre espace personnel.
           </Text>
           <Pressable
-            onPress={() => router.replace("/(tabs)/athlete")}
+            onPress={async () => {
+              if (pendingActivation) {
+                await loginWithTokens(
+                  pendingActivation.token,
+                  pendingActivation.refresh,
+                  pendingActivation.user,
+                );
+                // RootNavigator handles the redirect to /(tabs)/athlete
+                // via its role-change effect — calling router.replace here too
+                // would fire on an already-unmounted component and crash on
+                // Android new architecture.
+              }
+            }}
             style={{
               backgroundColor: "#FF6B00",
               borderRadius: 14,
