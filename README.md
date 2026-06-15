@@ -1,245 +1,274 @@
-# ATHLO - Frontend Mobile/Web
+# Athlo - Application Mobile & Web (Expo / React Native)
 
-ATHLO est une application de coaching sportif construite avec Expo, React Native et Expo Router.  
-Ce depot contient principalement le frontend mobile/web exporte depuis Replit. Il est prevu pour etre connecte a un backend Django REST Framework separe.
+Athlo est une plateforme de coaching sportif disponible sur **iOS**, **Android** et **Web**,
+construite avec **Expo 54** et **React Native 0.81**.
 
-## Fonctionnalites
+Ce dépôt contient l'application mobile/web (Expo Router), connectée au back-end Django REST Framework.
 
-- Authentification login/signup via API Django JWT
-- Interface Coach et Athlete
-- Dashboard coach avec KPI, seances et progression clients
-- Dashboard athlete avec entrainement du jour, statistiques et planning
-- Programmes, seances, clients/marketplace, chat et profil
-- Design dark premium avec accent orange
+---
 
-Certaines pages utilisent encore des donnees mockees. L'authentification est deja preparee pour communiquer avec le backend Django.
+## Contexte du projet
 
-## Stack Technique
+Le projet fait partie du programme **ArchiWeb 2026**.
+L'application mobile est un portail multi-rôles permettant à chaque type d'utilisateur d'accéder à ses fonctionnalités depuis un appareil mobile ou un navigateur.
 
-- Expo 54
-- React Native 0.81
-- Expo Router
-- TypeScript
-- AsyncStorage
-- pnpm workspace
-- Backend cible: Django REST Framework + Simple JWT
+---
 
-## Structure Du Projet
+## Rôles utilisateurs
 
-```txt
-.
+| Rôle | Espace | Description |
+| ---- | ------ | ----------- |
+| **Coach** | `/(tabs)/coach/` | Gestion clients, séances, programmes, boutique, analytics |
+| **Athlète** | `/(tabs)/athlete/` | Suivi séances, programmes, achats, statistiques |
+| **Prospect** | `/(tabs)/prospect/` | Découverte coachs, salles, devis, inscription |
+| **Responsable** | `/(tabs)/responsable/` | Supervision salle, coachs affiliés, planning |
+
+---
+
+## Fonctionnalités
+
+### Coach
+
+- **Dashboard** : graphique 7 jours, KPIs (clients, séances, revenus), prochaines séances
+- **Calendrier** : vue mensuelle avec séances, indisponibilités et congés
+- **Clients** : liste des athlètes assignés avec fiches détaillées
+- **Programmes** : création, édition et suppression de programmes d'entraînement
+- **Exercices** : bibliothèque d'exercices par catégorie (Force, Cardio, Souplesse, Altero, Gym)
+- **Messagerie** : conversations individuelles et de groupe avec pièces jointes
+- **Nutrition** : gestion de recettes et création de plans alimentaires avec macros
+- **Boutique** : gestion des produits (physiques/numériques) avec suivi des stocks
+- **Analytics** : taux de complétion des séances, revenus, KPIs clés
+- **Paramètres** : profil, tarifs (séance/pack/abonnement), intégration Stripe Connect
+
+### Athlète
+
+- **Dashboard** : carte séance du jour, objectifs quotidiens, statistiques de santé
+- **Suivi d'entraînement** : enregistrement des performances par exercice (séries, reps, poids, timer)
+- **Calendrier** : inscription et annulation de séances
+- **Programmes** : visualisation des programmes assignés par le coach
+- **Statistiques** : KPIs de progression, historique de volume, distribution musculaire
+- **Boutique** : navigation par catégorie, panier, paiement Stripe
+- **Achats de séances** : top-up de crédits (pack ou séance unique) via Stripe
+- **Nutrition** : consultation des plans alimentaires achetés avec détail des macros
+- **Factures** : historique des commandes avec téléchargement PDF
+- **Messagerie** : contact du coach et conversations
+- **Intégrations** : connexion Strava (synchronisation des activités)
+- **Paramètres** : profil, gestion des intégrations, changement de mot de passe
+
+### Prospect
+
+- **Annuaire des coachs** : liste avec filtres (spécialité, distance, prix, note)
+- **Salles de sport** : carte et liste des salles à proximité (géolocalisation)
+- **Devis** : demande de devis auprès d'un coach
+- **Achat et inscription** : paiement Stripe, complétion du profil, activation en athlète
+
+### Responsable de salle
+
+- **Dashboard** : KPIs (séances du jour, coachs actifs, taux d'occupation, revenus)
+- **Planning** : vue des séances par date
+- **Supervision des coachs** : liste des coachs actifs, nombre de séances, chiffre d'affaires
+- **Statistiques** : présence mensuelle, capacité, heures de pointe
+
+---
+
+## Stack technique
+
+| Catégorie | Technologie | Version |
+| --------- | ----------- | ------- |
+| Framework | Expo | 54.0.0 |
+| Mobile | React Native | 0.81.5 |
+| Web | React | 19.1.0 |
+| Langage | TypeScript | 5.9.2 (strict) |
+| Routing | Expo Router | 6.0.23 |
+| Styling | NativeWind (Tailwind pour RN) | 4.1.23 |
+| Animations | React Native Reanimated | 4.1.1 |
+| Stockage | AsyncStorage | 2.2.0 |
+| Paiements | @stripe/stripe-react-native | 0.50.3 |
+| Calendrier | react-native-calendars | 1.1314.0 |
+| Graphiques | react-native-chart-kit | 6.12.2 |
+| Intégrations | expo-web-browser, expo-auth-session | — |
+| Géolocalisation | expo-location | 19.0.8 |
+| Fichiers | expo-image-picker, expo-file-system | — |
+| Gestionnaire de paquets | pnpm workspace | — |
+
+---
+
+## Structure du projet
+
+```text
+endyearproject_2026_app/
 ├── artifacts/
-│   ├── mobile/              # Application Expo / React Native
-│   │   ├── app/             # Routes Expo Router
-│   │   ├── components/      # Composants UI
-│   │   ├── context/         # AuthContext
-│   │   ├── hooks/           # Hooks frontend
-│   │   ├── lib/             # Client API
-│   │   └── package.json
-│   ├── mockup-sandbox/      # Serveur de preview de composants
-│   └── api-server/          # Artefact API Replit non utilise ici
-├── package.json
-├── pnpm-workspace.yaml
-└── README.md
+│   └── mobile/                  # Application Expo / React Native
+│       ├── app/                 # Routes Expo Router (file-based)
+│       │   ├── _layout.tsx      # Layout racine (AuthProvider, CartProvider, Stripe)
+│       │   ├── (auth)/          # Écrans publics (login, register, reset...)
+│       │   └── (tabs)/          # Espaces par rôle (coach, athlete, prospect, responsable)
+│       ├── components/          # Composants réutilisables
+│       │   ├── ui/              # Bibliothèque UI de base (Button, Card, Input, Badge...)
+│       │   ├── CheckoutFlow.*   # Flux de paiement (web et native)
+│       │   ├── StripeWrapper.*  # Provider Stripe
+│       │   ├── SideDrawer.tsx   # Navigation latérale
+│       │   └── Toast.tsx        # Notifications toast
+│       ├── context/             # État global React
+│       │   ├── AuthContext.tsx  # Authentification + profil utilisateur
+│       │   ├── CartContext.tsx  # Panier d'achats
+│       │   └── DrawerContext.tsx# État du tiroir de navigation
+│       ├── hooks/               # Hooks de données (useDashboard, useSessions...)
+│       ├── lib/                 # Client API et types TypeScript
+│       │   ├── api.ts           # Client HTTP central (fetch + JWT + refresh)
+│       │   ├── types.ts         # Interfaces TypeScript
+│       │   └── *-api.ts         # Clients API par domaine
+│       ├── app.json             # Configuration Expo (bundle ID, scheme, plugins)
+│       ├── eas.json             # Configuration EAS Build
+│       └── .env                 # Variables d'environnement
+├── README.md                    # Ce fichier
+├── BACKEND_API.md               # Documentation complète des endpoints API
+├── FRONTEND_WEB.md              # Documentation du front-end web
+├── MIGRATION_MAP.md             # Guide de migration web → mobile
+└── context.md                   # Architecture et design system
 ```
 
-## Prerequis
+---
 
-- Node.js
-- pnpm
+## Prérequis
 
-- Expo CLI via `pnpm exec expo`
-- Backend Django lance separement sur `http://localhost:8000`
+- [Node.js](https://nodejs.org/) 18+
+- [pnpm](https://pnpm.io/) (`npm install -g pnpm`)
+- Back-end Django démarré sur `http://localhost:8000`
+
+---
 
 ## Installation
 
-Depuis la racine du projet frontend :
+Depuis la racine du projet :
 
 ```powershell
 pnpm install
 ```
 
-Sur Windows, ce projet peut necessiter des dependances natives ajoutees pour Rollup/Tailwind/Lightning CSS. Si elles manquent, installer:
+Sur Windows, si des dépendances natives manquent (Rollup, LightningCSS) :
 
 ```powershell
 pnpm add -Dw @rollup/rollup-win32-x64-msvc lightningcss-win32-x64-msvc @tailwindcss/oxide-win32-x64-msvc --ignore-scripts
 ```
 
-## Lancer Le Frontend Seulement
+---
 
-Depuis la racine du projet, en PowerShell:
+## Configuration des variables d'environnement
+
+Créez ou éditez le fichier `artifacts/mobile/.env` :
+
+```env
+# URL du back-end Django
+EXPO_PUBLIC_API_URL=http://localhost:8000
+
+# Clé publique Stripe (mode test)
+EXPO_PUBLIC_STRIPE_KEY=pk_test_...
+```
+
+> Sur Android, l'émulateur ne peut pas accéder à `localhost` — utilisez `http://10.0.2.2:8000` à la place.
+
+> Toutes les variables exposées au client doivent être préfixées par `EXPO_PUBLIC_`.
+
+---
+
+## Lancer l'application
 
 ```powershell
+# Web (navigateur)
 $env:EXPO_PUBLIC_API_URL="http://localhost:8000"
 pnpm --dir artifacts/mobile exec expo start --web --localhost --port 8081
 ```
 
-Puis ouvrir:
-
-```txt
-http://localhost:8081
-```
-
-## Lancer Le Backend Django
-
-Le backend est dans un dossier separe:
-
-```txt
-C:\Users\youne\Desktop\archiweb_2026_projets_gr06_back
-```
-
-Commande:
+Puis ouvrir : `http://localhost:8081`
 
 ```powershell
-C:\Users\youne\Desktop\archiweb_2026_projets_gr06_back\venv\Scripts\python.exe C:\Users\youne\Desktop\archiweb_2026_projets_gr06_back\manage.py runserver 8000
+# Android
+pnpm --dir artifacts/mobile exec expo start --android
+
+# iOS (macOS uniquement)
+pnpm --dir artifacts/mobile exec expo start --ios
 ```
 
-Le frontend appelle ensuite:
+---
 
-```txt
-http://localhost:8000/api
-```
+## Scripts disponibles
 
-## Configuration API
+| Commande | Description |
+| -------- | ----------- |
+| `pnpm --dir artifacts/mobile exec expo start --web` | Lance l'app en mode web |
+| `pnpm --filter @workspace/mobile run typecheck` | Vérification TypeScript |
+| `pnpm run build` | Build de production |
+| `eas build --platform all` | Build iOS + Android via EAS |
 
-Le client API se trouve ici:
-
-```txt
-artifacts/mobile/lib/api.ts
-```
-
-Par defaut:
-
-- Web/iOS: `http://localhost:8000`
-- Android emulator: `http://10.0.2.2:8000`
-
-Pour changer l'URL du backend:
-
-```powershell
-$env:EXPO_PUBLIC_API_URL="http://localhost:8000"
-```
+---
 
 ## Authentification
 
-Le frontend utilise les endpoints Django suivants:
+L'application utilise le même mécanisme JWT que le front-end web :
 
-```txt
-POST /api/auth/login/
-POST /api/auth/register/
-POST /api/auth/token/refresh/
-```
+1. `POST /api/auth/login/` → reçoit `{ token, refresh, user: { role } }`
+2. Stockage dans AsyncStorage : `authToken`, `refreshToken`, `authUser`
+3. Chaque requête inclut `Authorization: Bearer <authToken>`
+4. Sur erreur 401 → refresh automatique via `/api/auth/token/refresh/`
+5. Sur échec du refresh → déconnexion et redirection vers `/(auth)/login`
 
-Le client `artifacts/mobile/lib/api.ts` ajoute automatiquement `Authorization: Bearer <access>` aux requetes authentifiees et tente un refresh via `/api/auth/token/refresh/` lorsqu'une reponse `401` est renvoyee.
+**Détection du rôle :**
 
-La session est stockee dans AsyncStorage avec:
+Le rôle est renvoyé par le back-end dans la réponse de login.
+Il détermine l'espace de navigation affiché :
 
-- access token JWT
-- refresh token
-- utilisateur connecte
-- role backend: `coach`, `athlete` ou `prospect`
+- `coach` → `/(tabs)/coach/`
+- `athlete` → `/(tabs)/athlete/`
+- `prospect` → `/(tabs)/prospect/`
+- `responsable` → `/(tabs)/responsable/`
 
-Dans le frontend, les roles sont actuellement adaptes comme suit:
+**Liens profonds (deep links) :**
 
-- `coach` -> vue Coach
-- `athlete` ou `prospect` -> vue Athlete/Client
+- `athlo://reset-password?uid=...&token=...` — réinitialisation du mot de passe
+- `athlo://strava/callback` — callback OAuth Strava
 
-## Configuration CORS Cote Django
+---
 
-Dans `settings.py` du backend, ajouter les URLs Expo locales:
+## Configuration CORS côté Django
+
+Pour autoriser les requêtes depuis l'app Expo, ajouter à `settings.py` :
 
 ```python
 CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:8081",
+    "http://localhost:5173",   # Front-End Web
+    "http://localhost:8081",   # App Expo Web
     "http://127.0.0.1:8081",
 ]
 ```
 
-Pendant le developpement, `CORS_ALLOW_ALL_ORIGINS = True` peut fonctionner, mais il est preferable de configurer explicitement les origines autorisees.
+---
 
-## Scripts Utiles
+## Design system
 
-Depuis la racine du workspace:
+L'app utilise un thème sombre avec une palette de tokens définie dans `lib/design-tokens.ts` :
 
-```powershell
-pnpm --filter @workspace/mobile run typecheck
-pnpm run typecheck
-pnpm run build
-```
+| Token | Valeur | Usage |
+| ----- | ------ | ----- |
+| `C.primary` | `#FF6B00` | Accent orange (CTA, onglet actif) |
+| `C.bg` | `#121212` | Fond principal |
+| `C.card` | `#1E1E1E` | Fond des cartes |
+| `C.text` | `#FFFFFF` | Texte principal |
+| `C.textSub` | `#9CA3AF` | Texte secondaire |
+| `C.success` | `#22C55E` | Succès |
+| `C.danger` | `#EF4444` | Erreur / suppression |
 
-Depuis `artifacts/mobile`:
+---
 
-````$env:EXPO_PUBLIC_API_URL="http://localhost:8000"
-pnpm --dir artifacts/mobile exec expo start --web --localhost --port 8082
-````
+## Documentation complémentaire
 
-```powershell
-pnpm exec expo start --web --localhost --port 8081
-```
+- [BACKEND_API.md](BACKEND_API.md) — tous les endpoints API documentés
+- [FRONTEND_WEB.md](FRONTEND_WEB.md) — documentation du front-end web
+- [MIGRATION_MAP.md](MIGRATION_MAP.md) — guide de migration écran par écran (web → mobile)
+- [context.md](context.md) — architecture, design system et conventions de code
 
-Depuis la racine, sans changer de dossier:
+---
 
-```powershell
-pnpm --dir artifacts/mobile exec expo start --web --localhost --port 8081
-```
+## Auteur
 
-## Etat Actuel
-
-Fait:
-
-- Frontend Expo lance sur le web
-- Client API centralise
-- Login/signup connectes au backend Django
-- Stockage JWT dans AsyncStorage
-- Verification TypeScript OK
-
-A faire:
-
-- Connecter dashboard aux endpoints Django
-- Connecter programmes, seances et calendrier
-- Connecter clients/marketplace
-- Connecter chat/messages
-- Ajouter reset password
-- Ajouter nutrition, boutique, paiements, factures
-- Ajouter gestion fine des roles `prospect`, `athlete`, `coach`
-
-## Endpoints Backend Principaux
-
-Exemples deja disponibles cote Django:
-
-```txt
-/api/auth/login/
-/api/auth/register/
-/api/coach/me/
-/api/athlete/me/
-/api/prospect/me/
-/api/programmes/
-/api/seances/
-/api/exercices/
-/api/clients/
-/api/messages/conversations/
-/api/nutrition/recipes/
-/api/nutrition/plans/
-/api/shop/products/
-/api/shop/orders/
-```
-
-## Notes De Securite
-
-Le backend contient des secrets dans `settings.py` dans la version actuelle. Avant toute mise en ligne ou partage public:
-
-- deplacer les secrets dans `.env`
-- regenerer les cles exposees
-- ne pas commiter `.env`
-- desactiver `DEBUG=True` en production
-- configurer `ALLOWED_HOSTS`
-
-## Workflow Recommande
-
-1. Lancer le backend Django sur `http://localhost:8000`
-2. Lancer le frontend Expo sur `http://localhost:8081`
-3. Tester signup/login
-4. Connecter les ecrans existants un par un aux endpoints Django
-5. Ajouter les ecrans manquants selon les modules backend
-
+- **Groupe 6 ArchiWeb 2026**
